@@ -68,3 +68,21 @@ it("rejects cross-site requests and bad ids, and maps database errors", async ()
   rpc(queryResult(null, { code: "P0002", message: "missing" } as { message: string }));
   expect((await updateBusinessAiScan(patch({ enabled: true, monthlyLimit: 5 }), context())).status).toBe(404);
 });
+
+it("returns a business's parsed activity for platform admins only", async () => {
+  const { getBusinessActivity } = await import("./usage");
+  const activityRoute = await import("@/app/api/platform/businesses/[id]/activity/route");
+  expect(activityRoute.GET).toBe(getBusinessActivity);
+  rpc(queryResult([{ at: "2026-11-28T10:00:00Z", type: "businesses", operation: "INSERT", actor: "a@example.com" }, { junk: true }]));
+  const response = await getBusinessActivity(new Request(origin), context());
+  expect(response.status).toBe(200);
+  expect(db.rpc).toHaveBeenCalledWith("platform_business_activity", { p_business_id: businessId, p_limit: 50 });
+  expect((await response.json()).events).toHaveLength(1);
+  expect((await getBusinessActivity(new Request(origin), context("nope"))).status).toBe(400);
+  rpc(queryResult(null, { code: "PGRST202", message: "private database detail" } as { message: string }));
+  const missing = await getBusinessActivity(new Request(origin), context());
+  expect(missing.status).toBe(503);
+  expect(JSON.stringify(await missing.json())).not.toContain("private");
+  rpc(queryResult([]), false);
+  expect((await getBusinessActivity(new Request(origin), context())).status).toBe(403);
+});

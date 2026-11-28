@@ -5,12 +5,12 @@ import {
   acceptedInvitation, businessWithInvitation, directory, exampleInvitation, expiredInvitation, ownerAssignedBusiness,
   pendingInvitation, platformBusinesses, reviewInvitation, revokedInvitation,
 } from "@tests/mocks/platform";
-import { activateBusiness, assignBusinessOwner, fetchBusinesses, inviteBusinessOwner, registerBusiness, resolveBusinessInvitation, revokeBusinessInvitation, updateBusinessBranding, type PlatformBusiness } from "../data";
+import { activateBusiness, assignBusinessOwner, fetchBusinessActivity, fetchBusinessUsage, fetchBusinesses, inviteBusinessOwner, registerBusiness, resolveBusinessInvitation, revokeBusinessInvitation, updateBusinessBranding, type PlatformBusiness } from "../data";
 import PlatformConsole from "./PlatformConsole";
 
 vi.mock("../data", async importOriginal => {
   const actual = await importOriginal<typeof import("../data")>();
-  return { ...actual, fetchBusinesses: vi.fn(), registerBusiness: vi.fn(), assignBusinessOwner: vi.fn(), inviteBusinessOwner: vi.fn(), activateBusiness: vi.fn(), revokeBusinessInvitation: vi.fn(), resolveBusinessInvitation: vi.fn(), updateBusinessBranding: vi.fn(), uploadBusinessLogo: vi.fn() };
+  return { ...actual, fetchBusinesses: vi.fn(), registerBusiness: vi.fn(), assignBusinessOwner: vi.fn(), inviteBusinessOwner: vi.fn(), activateBusiness: vi.fn(), revokeBusinessInvitation: vi.fn(), resolveBusinessInvitation: vi.fn(), updateBusinessBranding: vi.fn(), uploadBusinessLogo: vi.fn(), fetchBusinessUsage: vi.fn(), fetchBusinessActivity: vi.fn() };
 });
 vi.mock("@/components/shared/SignOutButton", () => ({ SignOutButton: () => <button>Sign out</button> }));
 
@@ -24,6 +24,9 @@ beforeEach(() => {
   vi.mocked(revokeBusinessInvitation).mockResolvedValue();
   vi.mocked(resolveBusinessInvitation).mockResolvedValue("revoked");
   vi.mocked(updateBusinessBranding).mockResolvedValue();
+  vi.mocked(fetchBusinessUsage).mockResolvedValue({ usage: [], generatedAt: "2026-11-28T12:00:00Z" });
+  vi.mocked(fetchBusinessActivity).mockResolvedValue([]);
+  window.history.replaceState(null, "", "/superadmin");
 });
 const showing = (...businesses: PlatformBusiness[]) => vi.mocked(fetchBusinesses).mockResolvedValue(directory(businesses));
 const row = async (name = "Example Business") => (await screen.findByRole("heading", { name })).closest("li")!;
@@ -618,4 +621,38 @@ it("shows Ahaa's public address, not its registry slug, and finds it by that add
   fireEvent.click(navButton("Businesses"));
   fireEvent.change(screen.getByLabelText("Search businesses"), { target: { value: "aaha" } });
   expect(within(panel("Business directory")).getByText("Aaha Truly South")).toBeInTheDocument();
+});
+
+it("opens a business page from the directory, shows its activity, and goes back", async () => {
+  showing(platformBusinesses[0]);
+  vi.mocked(fetchBusinessActivity).mockResolvedValue([{ at: "2026-11-27T12:00:00Z", actor: "owner@platform.example", type: "businesses", operation: "INSERT", statusFrom: null, statusTo: "provisioning", changed: [], role: null, memberStatus: null, member: null }]);
+  render(<PlatformConsole />);
+  fireEvent.click(navButton("Businesses"));
+  fireEvent.click(await screen.findByRole("button", { name: platformBusinesses[0].name }));
+  expect(window.location.search).toBe(`?business=${platformBusinesses[0].id}`);
+  expect(await screen.findByRole("region", { name: "Business summary" })).toHaveTextContent(platformBusinesses[0].name);
+  const activity = await screen.findByRole("region", { name: "Activity" });
+  expect(await within(activity).findByText("Business registered")).toBeInTheDocument();
+  expect(activity).toHaveTextContent("by owner@platform.example");
+  expect(fetchBusinessActivity).toHaveBeenCalledWith(platformBusinesses[0].id, expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "All businesses" }));
+  expect(panel("Business directory")).toBeInTheDocument();
+  expect(window.location.search).toBe("");
+});
+
+it("lists businesses that need care on the Overview, most serious first", async () => {
+  const quiet = { ...platformBusinesses[0], id: "q", name: "Quiet Kitchen", status: "active" as const, isolation_ready: true, owner_assigned: true, created_at: "2026-09-01T00:00:00Z" };
+  showing(quiet);
+  vi.mocked(fetchBusinessUsage).mockResolvedValue({ generatedAt: "2026-11-28T12:00:00Z", usage: [{ businessId: "q", lastActivityAt: "2026-11-01T00:00:00Z",
+    aiScan: { enabled: true, monthlyLimit: 100, thisMonth: 0, succeeded: 0, failed: 0, lastScanAt: null, months: [] },
+    features: { orders: { recent: 0, total: 1, lastAt: null }, invoices: { recent: 0, total: 1, lastAt: null }, inventory: { recent: 0, total: 0, lastAt: null }, catering: { recent: 0, total: 0, lastAt: null }, receipts: { recent: 0, total: 0, lastAt: null }, catalog: { recent: 0, total: 1, lastAt: null } },
+    people: { members: 2, active7d: 0, active30d: 0, lastSignInAt: null }, branches: 1,
+    setup: { admin_signed_in: true, branch_added: true, catalog_added: true, first_order: true, first_invoice: true } }] });
+  render(<PlatformConsole />);
+  const health = await screen.findByRole("region", { name: "Business health" });
+  const row = await within(health).findByRole("button", { name: /Quiet Kitchen/ });
+  expect(row).toHaveTextContent("No activity for 28 days");
+  expect(row).toHaveTextContent("At risk");
+  fireEvent.click(row);
+  expect(await screen.findByRole("region", { name: "Business summary" })).toHaveTextContent("Nobody signed in for 30 days");
 });

@@ -21,6 +21,8 @@ export type BusinessActions = {
   /** Present when branding may be edited (business setup enabled). */
   onBranding?: (business: PlatformBusiness) => void;
   onLifecycle?: (business: PlatformBusiness, action: BusinessLifecycleAction) => void;
+  /** Opens the business page (its name becomes a link-style button). */
+  onOpen?: (business: PlatformBusiness) => void;
 };
 
 const BUSINESS_STATUS: Record<PlatformBusiness["status"], { label: string; className: string; dot: string }> = {
@@ -77,7 +79,9 @@ export function BusinessCard({ business, actions }: { business: PlatformBusiness
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold text-secondary-foreground ring-1 ring-inset ring-border">{initials(business.name)}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="truncate text-sm font-semibold">{business.name}</h3>
+          <h3 className="truncate text-sm font-semibold">{actions.onOpen
+            ? <button type="button" onClick={() => actions.onOpen?.(business)} className="truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{business.name}</button>
+            : business.name}</h3>
           <StatusPill status={business.status} />
         </div>
         <p className="truncate font-mono text-xs text-muted-foreground">{entryPath}</p>

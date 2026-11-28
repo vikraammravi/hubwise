@@ -4,9 +4,8 @@ import { AlertTriangle, CheckCircle2, Circle, ScanLine, Settings2, Users } from 
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/shared/Banner";
 import { LoadingState } from "@/components/shared/Spinner";
-import { useAsyncData } from "@/lib/useAsyncData";
 import { cn } from "@/lib/utils";
-import { fetchBusinessUsage, type PlatformBusiness } from "../data";
+import type { PlatformBusiness } from "../data";
 import { FEATURE_LABELS, SETUP_LABELS, SETUP_STEPS, USAGE_FEATURES, lastSeen, scanShare, setupProgress, type BusinessUsage } from "../usage-model";
 import { StatusPill } from "./BusinessCard";
 import { MonthlyBars } from "./MonthlyBars";
@@ -41,16 +40,18 @@ function ScanMeter({ usage, name, now }: { usage: BusinessUsage; name: string; n
   </div>;
 }
 
-function UsageCard({ business, usage, now, onManage }: { business: PlatformBusiness; usage: BusinessUsage; now: number; onManage?: () => void }) {
+export function UsageCard({ business, usage, now, onManage, onOpen, as: Tag = "li", showHeader = true }: { business: PlatformBusiness; usage: BusinessUsage; now: number; onManage?: () => void; onOpen?: () => void; as?: "li" | "div"; showHeader?: boolean }) {
   const progress = setupProgress(usage);
-  return <li className="space-y-4 px-4 py-4 sm:px-5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
+  return <Tag className="space-y-4 px-4 py-4 sm:px-5">
+    {showHeader && <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
-        <h3 className="truncate text-sm font-semibold">{business.name}</h3>
+        <h3 className="truncate text-sm font-semibold">{onOpen
+          ? <button type="button" onClick={onOpen} className="truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{business.name}</button>
+          : business.name}</h3>
         <StatusPill status={business.status} />
       </div>
       <p className="text-xs text-muted-foreground">Last activity {lastSeen(usage.lastActivityAt, now).toLowerCase()}</p>
-    </div>
+    </div>}
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <section aria-label={`Setup for ${business.name}`} className="space-y-2 rounded-lg border p-3">
         <div className="flex items-center justify-between text-xs font-medium"><span>Setup</span><span className="tabular-nums text-muted-foreground">{progress.done}/{progress.total}</span></div>
@@ -92,12 +93,14 @@ function UsageCard({ business, usage, now, onManage }: { business: PlatformBusin
         </ul>
       </section>
     </div>
-  </li>;
+  </Tag>;
 }
 
 /** Console usage: AI scanning per business, feature usage and setup progress. Counts and dates only. */
-export function UsageView({ businesses, canManage }: { businesses: PlatformBusiness[]; canManage: boolean }) {
-  const report = useAsyncData(fetchBusinessUsage);
+export type UsageReport = { data: { usage: BusinessUsage[]; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
+
+/** `report` is loaded once by the console and shared with the Overview and business pages. */
+export function UsageView({ businesses, canManage, report, onOpen }: { businesses: PlatformBusiness[]; canManage: boolean; report: UsageReport; onOpen?: (business: PlatformBusiness) => void }) {
   const [managing, setManaging] = useState<AiScanTarget | null>(null);
   const [notice, setNotice] = useState("");
   const rows = useMemo(() => {
@@ -143,7 +146,7 @@ export function UsageView({ businesses, canManage }: { businesses: PlatformBusin
         <p className="text-xs text-muted-foreground">Counts and dates only. No amounts or customer records leave a business.</p>
       </header>
       {rows.length ? <ul className="divide-y">
-        {rows.map(({ business, usage }) => <UsageCard key={business.id} business={business} usage={usage} now={now}
+        {rows.map(({ business, usage }) => <UsageCard key={business.id} business={business} usage={usage} now={now} onOpen={onOpen ? () => onOpen(business) : undefined}
           onManage={canManage && business.status !== "provisioning" ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan }) : undefined} />)}
       </ul> : <p className="px-6 py-10 text-center text-sm text-muted-foreground">No businesses registered yet.</p>}
     </section>

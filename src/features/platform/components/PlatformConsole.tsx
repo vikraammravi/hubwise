@@ -1,6 +1,6 @@
 "use client";
 import { businessEntryPath } from "@/features/workspaces/business-address";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowRight, BarChart3, Building2, CheckCircle2, Clock, LayoutDashboard, MailPlus, Plus, RefreshCw, Search, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,16 +10,19 @@ import { LoadingState } from "@/components/shared/Spinner";
 import { SignOutButton } from "@/components/shared/SignOutButton";
 import { useAsyncData } from "@/lib/useAsyncData";
 import { cn } from "@/lib/utils";
-import { activateBusiness, attentionItems, changeBusinessLifecycle, fetchBusinesses, invitationStatus, resolveBusinessInvitation, revokeBusinessInvitation, type AttentionReason, type BusinessLifecycleAction, type PlatformBusiness } from "../data";
+import { activateBusiness, attentionItems, changeBusinessLifecycle, fetchBusinessUsage, fetchBusinesses, invitationStatus, resolveBusinessInvitation, revokeBusinessInvitation, type AttentionReason, type BusinessLifecycleAction, type PlatformBusiness } from "../data";
 import { BusinessCard, StatusPill, type BusinessActions } from "./BusinessCard";
 import { InitialAdminDialog, type AdminDialogRequest } from "./InitialAdminDialog";
 import { PlatformBrand } from "./PlatformBrand";
 import { RegisterBusinessDialog } from "./RegisterBusinessDialog";
 import { BrandingDialog } from "./BrandingDialog";
 import { UsageView } from "./UsageView";
+import { BusinessDetail } from "./BusinessDetail";
+import { HealthBadge } from "./HealthBadge";
+import { businessHealth, byHealth } from "../health";
 
 type Flags = { registrationEnabled?: boolean; ownerAssignmentEnabled?: boolean; invitationsEnabled?: boolean; activationEnabled?: boolean; lifecycleEnabled?: boolean; businessAppOrigin?: string | null };
-type View = "overview" | "businesses" | "usage";
+type View = "overview" | "businesses" | "usage" | "business";
 type Filter = "all" | "active" | "setup" | "attention";
 
 const NAV: { view: View; label: string; icon: typeof LayoutDashboard }[] = [
@@ -72,7 +75,37 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
   const list = useAsyncData(fetchBusinesses);
   const businesses = list.data?.businesses;
   const statusUnknown = list.data?.invitationsUnavailable === true;
+  const report = useAsyncData(fetchBusinessUsage);
   const [view, setView] = useState<View>("overview");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Where the business page was opened from, so leaving it returns there.
+  const [returnView, setReturnView] = useState<Exclude<View, "business">>("businesses");
+  const returnViewRef = useRef(returnView);
+  useEffect(() => { returnViewRef.current = returnView; }, [returnView]);
+  // The open business lives in the address (?business=<id>) so the back button and links work.
+  // Opening pushes one history entry; leaving replaces it, so history does not keep growing.
+  const openBusiness = useCallback((id: string | null) => {
+    setSelectedId(id);
+    if (id) {
+      if (view !== "business") setReturnView(view);
+      setView("business");
+      window.history.pushState(null, "", `?business=${encodeURIComponent(id)}`);
+    } else {
+      setView(returnView);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [view, returnView]);
+  useEffect(() => {
+    const sync = () => {
+      const id = new URLSearchParams(window.location.search).get("business");
+      if (id) { setSelectedId(id); setView("business"); }
+      else { setSelectedId(null); setView(current => current === "business" ? returnViewRef.current : current); }
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  const selected = selectedId ? businesses?.find(business => business.id === selectedId) ?? null : null;
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [registering, setRegistering] = useState(false);
@@ -98,7 +131,13 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
     onResolve: business => setResolving(business),
     onBranding: registrationEnabled ? business => setBranding(business) : undefined,
     onLifecycle: lifecycleEnabled ? (business, action) => setLifecycle({ business, action }) : undefined,
+    onOpen: business => openBusiness(business.id),
   };
+  const now = report.data ? Date.parse(report.data.generatedAt) : null;
+  const health = useMemo(() => now === null ? [] : (businesses ?? []).map(business => ({
+    business, name: business.name, health: businessHealth(business, report.data?.usage.find(entry => entry.businessId === business.id), now),
+  })).sort(byHealth), [businesses, report.data, now]);
+  const needingCare = health.filter(entry => entry.health.level === "risk" || entry.health.level === "watch");
 
   const attention = useMemo(() => attentionItems(businesses ?? [], undefined, statusUnknown), [businesses, statusUnknown]);
   const attentionIds = useMemo(() => new Set(attention.map(item => item.business.id)), [attention]);
@@ -160,6 +199,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
 
   const heading = view === "overview" ? { title: "Overview", subtitle: "Onboarding health across every business on the platform." }
     : view === "usage" ? { title: "Usage", subtitle: "AI scanning, feature use and setup progress for each business." }
+    : view === "business" ? { title: selected?.name ?? "Business", subtitle: "Health, setup, usage and activity." }
     : { title: "Businesses", subtitle: "Register businesses, invite their first admin and activate them." };
 
   return <div className="flex min-h-screen flex-col bg-background lg:flex-row">
@@ -169,8 +209,8 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
         <div className="lg:hidden"><SignOutButton variant="compact" /></div>
       </div>
       <nav aria-label="Platform navigation" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:px-3 lg:pb-0">
-        {NAV.map(item => <button key={item.view} type="button" aria-current={view === item.view ? "page" : undefined} onClick={() => setView(item.view)}
-          className={cn("flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors", view === item.view ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-slate-400 hover:bg-sidebar-accent/60 hover:text-white")}>
+        {NAV.map(item => <button key={item.view} type="button" aria-current={view === item.view || (view === "business" && item.view === "businesses") ? "page" : undefined} onClick={() => { if (selectedId) { setSelectedId(null); window.history.replaceState(null, "", window.location.pathname); } setView(item.view); }}
+          className={cn("flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors", view === item.view || (view === "business" && item.view === "businesses") ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-slate-400 hover:bg-sidebar-accent/60 hover:text-white")}>
           <item.icon className="size-4" aria-hidden />{item.label}
           {item.view === "businesses" && attention.length > 0 && <span className="ml-auto rounded-full bg-indigo-500/20 px-1.5 text-[11px] font-semibold text-indigo-200">{attention.length}</span>}
         </button>)}
@@ -189,7 +229,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
             <p className="text-sm text-muted-foreground">{heading.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void list.refresh(true)} disabled={list.loading} aria-label="Refresh"><RefreshCw className={cn("size-4", list.loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span></Button>
+            <Button variant="outline" size="sm" onClick={() => { void list.refresh(true); void report.refresh(true); }} disabled={list.loading} aria-label="Refresh"><RefreshCw className={cn("size-4", list.loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span></Button>
             {registrationEnabled && <Button size="sm" onClick={() => setRegistering(true)}><Plus className="size-4" />Add business</Button>}
           </div>
         </div>
@@ -201,7 +241,11 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
         {statusUnknown && <Banner tone="info">Invitation status is temporarily unavailable, so admin setup is paused to avoid replacing a link already shared. Refresh to try again.</Banner>}
         {list.error && <Banner tone="danger">{list.error}<Button variant="ghost" onClick={() => void list.refresh()}>Retry</Button></Banner>}
 
-        {list.loading && !businesses ? <LoadingState label="Loading businesses…" /> : view === "usage" ? <UsageView businesses={businesses ?? []} canManage /> : view === "overview" ? <>
+        {list.loading && !businesses ? <LoadingState label="Loading businesses…" />
+          : view === "business" ? (selected
+            ? <BusinessDetail business={selected} report={report} actions={actions} canManageScans onBack={() => openBusiness(null)} />
+            : <Banner tone="info">This business is no longer in the directory.<Button variant="ghost" onClick={() => openBusiness(null)}>All businesses</Button></Banner>)
+          : view === "usage" ? <UsageView businesses={businesses ?? []} canManage report={report} onOpen={business => openBusiness(business.id)} /> : view === "overview" ? <>
           <section aria-label="Business overview" className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <StatTile label="Businesses" value={counts.total} />
             <StatTile label="Active" value={counts.active} />
@@ -209,6 +253,29 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
             <StatTile label="Awaiting admin" value={counts.awaitingAdmin} />
             <StatTile label="Pending invites" value={counts.pendingInvites} />
           </section>
+          <Panel title="Business health" description="Activity, sign-ins, setup and AI scan use. Open a business for details."
+            action={<div className="flex flex-wrap gap-1.5 text-xs">{(["risk", "watch", "good"] as const).map(level => {
+              const count = health.filter(entry => entry.health.level === level).length;
+              return <span key={level} className="rounded-full bg-muted px-2 py-0.5 font-medium">{count} {level === "risk" ? "at risk" : level === "watch" ? "to watch" : "healthy"}</span>;
+            })}</div>}>
+            {report.loading && !report.data ? <LoadingState label="Checking business health…" />
+              : report.error && !report.data ? <p className="px-5 py-6 text-sm text-muted-foreground">{report.error}</p>
+              : needingCare.length ? <ul className="divide-y">
+                {needingCare.slice(0, 6).map(({ business, health: state }) => <li key={business.id}>
+                  <button type="button" onClick={() => openBusiness(business.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:px-5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{business.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">{state.reasons[0]}</p>
+                    </div>
+                    <HealthBadge health={state} />
+                    <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                </li>)}
+              </ul> : <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+                <CheckCircle2 className="size-6 text-emerald-500" aria-hidden />
+                <p className="text-sm font-medium">Every business looks healthy</p>
+              </div>}
+          </Panel>
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <Panel title="Needs attention" description="Next onboarding steps, most urgent first.">
               {attention.length ? <ul className="divide-y">

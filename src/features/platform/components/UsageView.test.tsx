@@ -4,6 +4,14 @@ import { platformBusinesses } from "@tests/mocks/platform";
 import { fetchBusinessUsage, updateBusinessAiScan } from "../data";
 import { parseBusinessUsage } from "../usage-model";
 import { UsageView } from "./UsageView";
+import { useAsyncData } from "@/lib/useAsyncData";
+import type { ComponentProps } from "react";
+
+/** Loads the shared usage report the way the console does. */
+function Harness(props: Omit<ComponentProps<typeof UsageView>, "report">) {
+  const report = useAsyncData(fetchBusinessUsage);
+  return <UsageView {...props} report={report} />;
+}
 
 vi.mock("../data", async importOriginal => ({ ...await importOriginal<typeof import("../data")>(), fetchBusinessUsage: vi.fn(), updateBusinessAiScan: vi.fn() }));
 
@@ -21,7 +29,7 @@ beforeEach(() => {
 });
 
 it("summarises scans, setup and feature usage per business without amounts", async () => {
-  render(<UsageView businesses={[business]} canManage />);
+  render(<Harness businesses={[business]} canManage />);
   const card = within((await screen.findByRole("heading", { name: "Spice Route" })).closest("li")!);
   expect(card.getByText("4/5")).toBeInTheDocument();
   expect(card.getByText(/of 10 this month/)).toBeInTheDocument();
@@ -37,7 +45,7 @@ it("summarises scans, setup and feature usage per business without amounts", asy
 
 it("shows scanning as off and lets a superadmin change it", async () => {
   vi.mocked(fetchBusinessUsage).mockResolvedValue({ usage: usage({ enabled: false, this_month: 0 }), generatedAt: "2026-11-25T12:00:00Z" });
-  render(<UsageView businesses={[business]} canManage />);
+  render(<Harness businesses={[business]} canManage />);
   await screen.findByRole("heading", { name: "Spice Route" });
   fireEvent.click(screen.getByRole("button", { name: "Manage AI scanning for Spice Route" }));
   expect(screen.getByText("Off")).toBeInTheDocument();
@@ -54,20 +62,20 @@ it("shows scanning as off and lets a superadmin change it", async () => {
 });
 
 it("hides the control when management is not allowed", async () => {
-  render(<UsageView businesses={[business]} canManage={false} />);
+  render(<Harness businesses={[business]} canManage={false} />);
   await screen.findByRole("heading", { name: "Spice Route" });
   expect(screen.queryByRole("button", { name: /Manage AI scanning/ })).not.toBeInTheDocument();
 });
 
 it("shows an error with retry when usage is unavailable", async () => {
   vi.mocked(fetchBusinessUsage).mockRejectedValue(new Error("Usage is not available yet."));
-  render(<UsageView businesses={[business]} canManage />);
+  render(<Harness businesses={[business]} canManage />);
   expect(await screen.findByText("Usage is not available yet.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });
 
 it("offers scan settings only once a business is active (setup businesses cannot scan yet)", async () => {
-  render(<UsageView businesses={[{ ...business, status: "provisioning" }]} canManage />);
+  render(<Harness businesses={[{ ...business, status: "provisioning" }]} canManage />);
   await screen.findByRole("heading", { name: "Spice Route" });
   expect(screen.queryByRole("button", { name: /Manage AI scanning/ })).not.toBeInTheDocument();
 });

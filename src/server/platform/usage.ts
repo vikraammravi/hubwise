@@ -2,6 +2,7 @@ import "server-only";
 import { hasSameOrigin } from "@/lib/request-origin";
 import { validBusinessId } from "@/features/workspaces/context";
 import { AI_SCAN_MAX_MONTHLY, parseBusinessUsage } from "@/features/platform/usage-model";
+import { parseActivity } from "@/features/platform/activity";
 import { PlatformAccessError, platformSession } from "./access";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -48,4 +49,21 @@ export async function updateBusinessAiScan(request: Request, context: { params: 
     }
     return Response.json({ aiScan: result.data }, { headers });
   } catch (error) { return failure(error, "Unable to update AI scanning. Please try again."); }
+}
+
+/** A business's activity timeline (who changed what, newest first). */
+export async function getBusinessActivity(_request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await platformSession();
+    const { id } = await context.params;
+    if (!validBusinessId(id)) throw new PlatformAccessError("Choose a valid business.", 400);
+    const result = await session.rpc("platform_business_activity", { p_business_id: id, p_limit: 50 });
+    if (result.error) {
+      if (result.error.code === "42501") throw new PlatformAccessError("Platform access is required.", 403);
+      // PGRST202: the database function does not exist yet (migration not applied).
+      if (result.error.code === "PGRST202") throw new PlatformAccessError("Activity is not available yet. Apply the activity migration first.", 503);
+      throw new PlatformAccessError("Unable to load activity. Please try again.", 503);
+    }
+    return Response.json({ events: parseActivity(result.data) }, { headers });
+  } catch (error) { return failure(error, "Unable to load activity. Please try again."); }
 }

@@ -1,3 +1,4 @@
+import type { ActivityEvent } from "./activity";
 import type { BusinessUsage } from "./usage-model";
 export type OwnerInvitationState = "issued" | "processing" | "completed" | "revoked";
 export type OwnerInvitation = { name: string; email: string; state: OwnerInvitationState; created_at: string; expires_at: string; completed_at: string | null };
@@ -94,4 +95,8 @@ export async function fetchBusinessUsage(signal: AbortSignal): Promise<{ usage: 
 }
 export async function updateBusinessAiScan(businessId: string, values: { enabled: boolean; monthlyLimit: number }): Promise<void> {
   await send(`${businessPath(businessId)}/ai-scan`, { method: "PATCH", headers: json, body: JSON.stringify(values) }, "Unable to update AI scanning.");
+}
+export async function fetchBusinessActivity(businessId: string, signal: AbortSignal): Promise<ActivityEvent[]> {
+  const result = await send<{ events: ActivityEvent[] }>(`${businessPath(businessId)}/activity`, { signal }, "Unable to load activity.");
+  return result.events;
 }
