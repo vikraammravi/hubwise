@@ -166,7 +166,8 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => { void list.refresh(true); void report.refresh(true); }} disabled={list.loading} aria-label="Refresh"><RefreshCw className={cn("size-4", list.loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span></Button>
-            {registrationEnabled && <Button size="sm" onClick={() => setRegistering(true)}><Plus className="size-4" />Add business</Button>}
+            {/* Registering a business belongs with the business list, so the button lives there only. */}
+            {registrationEnabled && view === "businesses" && <Button size="sm" onClick={() => setRegistering(true)}><Plus className="size-4" />Add business</Button>}
           </div>
         </div>
       </header>
@@ -183,7 +184,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
             : <Banner tone="info">This business is no longer in the directory.<Button variant="ghost" onClick={() => openBusiness(null)}>All businesses</Button></Banner>)
           : view === "usage" ? <UsageView businesses={businesses ?? []} report={report} onOpen={business => openBusiness(business.id)} />
           : view === "overview" ? <OverviewView businesses={businesses ?? []} report={report} attention={attention} statusUnknown={statusUnknown} attentionAction={attentionAction}
-              registrationEnabled={registrationEnabled} onOpen={business => openBusiness(business.id)} onViewAll={() => setView("businesses")} onRegister={() => setRegistering(true)} />
+              onOpen={business => openBusiness(business.id)} onViewAll={() => setView("businesses")} />
           : <DirectoryView businesses={businesses ?? []} actions={actions} attentionIds={attentionIds} />}
       </main>
     </div>

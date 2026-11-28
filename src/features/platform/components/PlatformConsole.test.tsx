@@ -186,13 +186,19 @@ it("lists recently added businesses newest first and links to the full directory
   expect(screen.queryByRole("region", { name: "Business directory" })).not.toBeInTheDocument();
 });
 
-it("shows an empty overview with a first-business action when registration is enabled", async () => {
+it("keeps Add business on the Businesses screen only; an empty Overview points there", async () => {
   showing();
   render(<PlatformConsole registrationEnabled />);
   const recent = await screen.findByRole("region", { name: "Recently added" });
   expect(await within(recent).findByText("No businesses registered yet.")).toBeInTheDocument();
-  fireEvent.click(within(recent).getByRole("button", { name: "Add your first business" }));
+  expect(screen.queryByRole("button", { name: "Add business" })).not.toBeInTheDocument();
+  fireEvent.click(within(recent).getByRole("button", { name: "Go to Businesses" }));
+  expect(screen.getByRole("heading", { level: 1, name: "Businesses" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Add business" }));
   expect(screen.getByLabelText("Business name")).toBeInTheDocument();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  fireEvent.click(navButton("Usage"));
+  expect(screen.queryByRole("button", { name: "Add business" })).not.toBeInTheDocument();
 });
 
 it("searches the directory by name or address and filters by status", async () => {
@@ -548,6 +554,7 @@ it("does not publish a sign-in link for a reserved business address", async () =
 it("registers a business in a dialog and explains the next setup steps", async () => {
   render(<PlatformConsole registrationEnabled />);
   expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+  fireEvent.click(navButton("Businesses"));
   fireEvent.click(screen.getByRole("button", { name: "Add business" }));
   fireEvent.change(screen.getByLabelText("Business name"), { target: { value: "New Customer" } });
   fireEvent.change(screen.getByLabelText("Business address"), { target: { value: "new-customer" } });

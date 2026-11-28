@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, MailPlus, Plus, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, MailPlus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/shared/Spinner";
 import { cn } from "@/lib/utils";
@@ -21,10 +21,10 @@ const ATTENTION: Record<AttentionReason, { title: string; icon: typeof Clock; to
 };
 
 /** Console Overview: counts, business health, onboarding steps waiting on the platform, and recent registrations. */
-export function OverviewView({ businesses, report, attention, statusUnknown, attentionAction, registrationEnabled, onOpen, onViewAll, onRegister }: {
+export function OverviewView({ businesses, report, attention, statusUnknown, attentionAction, onOpen, onViewAll }: {
   businesses: PlatformBusiness[]; report: UsageReport; attention: AttentionItem[]; statusUnknown: boolean;
-  attentionAction: (item: AttentionItem) => ReactNode; registrationEnabled: boolean;
-  onOpen: (business: PlatformBusiness) => void; onViewAll: () => void; onRegister: () => void;
+  attentionAction: (item: AttentionItem) => ReactNode;
+  onOpen: (business: PlatformBusiness) => void; onViewAll: () => void;
 }) {
   const counts = useMemo(() => {
     const inSetup = businesses.filter(business => business.status === "provisioning");
@@ -104,7 +104,7 @@ export function OverviewView({ businesses, report, attention, statusUnknown, att
         </ul> : <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
           <MailPlus className="size-6 text-muted-foreground" aria-hidden />
           <p className="text-sm text-muted-foreground">No businesses registered yet.</p>
-          {registrationEnabled && <Button size="sm" onClick={onRegister}><Plus className="size-4" />Add your first business</Button>}
+          <Button size="sm" variant="outline" onClick={onViewAll}>Go to Businesses<ArrowRight className="size-3.5" /></Button>
         </div>}
       </Panel>
     </div>
