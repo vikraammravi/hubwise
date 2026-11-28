@@ -14,18 +14,11 @@ import { businessHealth } from "../health";
 import { lastSeen } from "../usage-model";
 import { BusinessCard, StatusPill, type BusinessActions } from "./BusinessCard";
 import { HealthBadge } from "./HealthBadge";
-import { UsageCard, type UsageReport } from "./UsageView";
+import type { UsageReport } from "./UsageView";
+import { BusinessUsageCard } from "./BusinessUsageCard";
+import { Panel } from "./ConsoleUi";
 import { AiScanDialog, type AiScanTarget } from "./AiScanDialog";
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
-  return <section aria-label={title} className="overflow-hidden rounded-xl border bg-card shadow-xs">
-    <header className="border-b px-4 py-3 sm:px-5">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {description && <p className="text-xs text-muted-foreground">{description}</p>}
-    </header>
-    {children}
-  </section>;
-}
 
 function ActivityTimeline({ businessId, now }: { businessId: string; now: number }) {
   const load = useCallback((signal: AbortSignal) => fetchBusinessActivity(businessId, signal), [businessId]);
@@ -84,21 +77,21 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
       </ul>
     </section>
 
-    <Section title="Setup and actions" description="Admin, activation, branding and access.">
+    <Panel title="Setup and actions" description="Admin, activation, branding and access.">
       <ul><BusinessCard business={business} actions={{ ...actions, onOpen: undefined }} /></ul>
-    </Section>
+    </Panel>
 
-    <Section title="Usage" description="Counts and dates only. No amounts or customer records leave a business.">
+    <Panel title="Usage" description="Counts and dates only. No amounts or customer records leave a business.">
       {report.loading && !report.data ? <LoadingState label="Loading usage…" />
-        : usage ? <UsageCard as="div" showHeader={false} business={business} usage={usage} now={now}
+        : usage ? <BusinessUsageCard business={business} usage={usage} now={now}
             onManage={canManageScans && business.status !== "provisioning" ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan }) : undefined} />
         : <p className="px-5 py-8 text-center text-sm text-muted-foreground">{report.error ?? "No usage recorded yet."}</p>}
-    </Section>
+    </Panel>
 
-    <Section title="Activity" description="Who changed what, newest first.">
+    <Panel title="Activity" description="Who changed what, newest first.">
       <div className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground sm:px-5"><History aria-hidden className="size-3.5" />Registration, admin, access, branding, invoice details and AI scanning changes</div>
       <ActivityTimeline key={business.id} businessId={business.id} now={now} />
-    </Section>
+    </Panel>
 
     <AiScanDialog target={managing} onClose={() => setManaging(null)}
       onSaved={() => { setManaging(null); setNotice(`AI scanning updated for ${business.name}.`); void report.refresh(true); }} />

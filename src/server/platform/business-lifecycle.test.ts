@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv("PLATFORM_BUSINESS_LIFECYCLE_ENABLED", "true");
   db.auth.getUser.mockResolvedValue({ data: { user: { id: "platform-user" } }, error: null });
   db.rpc.mockImplementation(name => queryResult(name === "platform_is_administrator" ? true : { id: businessId }));
+  db.from.mockReturnValue(queryResult({ slug: "example-business", status: "provisioning", isolation_ready: false }));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -50,4 +51,16 @@ it.each([["suspend", true], ["restore", false]])("validates and forwards access 
     p_business_id: businessId,
     p_suspended: suspended,
   });
+});
+
+it("cancels only a business still in setup, and never Ahaa", async () => {
+  db.from.mockReturnValue(queryResult({ slug: "example-business", status: "active", isolation_ready: true }));
+  const active = await DELETE(request("DELETE"), context);
+  expect(active.status).toBe(409);
+  expect((await active.json()).error).toMatch(/Suspend an active business instead/);
+  db.from.mockReturnValue(queryResult({ slug: "ahaa", status: "provisioning", isolation_ready: false }));
+  expect((await DELETE(request("DELETE"), context)).status).toBe(409);
+  db.from.mockReturnValue(queryResult(null));
+  expect((await DELETE(request("DELETE"), context)).status).toBe(404);
+  expect(db.rpc).not.toHaveBeenCalledWith("platform_delete_business", expect.anything());
 });

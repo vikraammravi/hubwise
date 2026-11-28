@@ -4,6 +4,8 @@ import { PlatformAccessError, platformSession } from "./access";
 import { validBusinessId } from "@/features/workspaces/context";
 import { businessAddressIsReserved, hasBusinessSlugFormat } from "@/features/workspaces/business-address";
 import { invoiceContact } from "@/features/workspaces/branding-model";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { DIRECTORY_LIMIT, lifecycleActionFor } from "@/features/platform/lifecycle";
 
 const headers = { "Cache-Control": "private, no-store" };
 function failure(error: unknown) {
@@ -51,7 +53,7 @@ function brandingOf(settings: unknown): { display_name: string | null; accent: s
 export async function listBusinesses() {
   try {
     const session = await platformSession();
-    const { data, error } = await session.from("businesses").select("id,name,slug,status,isolation_ready,created_at,settings,business_memberships(role)").order("name").limit(100);
+    const { data, error } = await session.from("businesses").select("id,name,slug,status,isolation_ready,created_at,settings,business_memberships(role)").order("name").limit(DIRECTORY_LIMIT);
     if (error) throw error;
     const invitations = await invitationSummaries(session, (data ?? []).map(business => business.id));
     const businesses = (data ?? []).map(({ business_memberships, settings, ...business }) => {
@@ -60,7 +62,9 @@ export async function listBusinesses() {
         ...business,
         branding: brandingOf(settings),
         invoice_contact: invoiceContact(settings),
-        ai_scan_configured: !!settings && typeof settings === "object" && !Array.isArray(settings) && "ai_scan" in settings,
+        // The server decides which lifecycle action applies; the console only shows it.
+        // While an invitation is being redeemed, cancelling would strand the new admin: resolve it first.
+        lifecycle: invitation?.state === "processing" ? null : lifecycleActionFor(business),
         owner_assigned: Array.isArray(business_memberships) && business_memberships.some(member => member.role === "CENTRAL_ADMIN"),
         invitation: invitation ? { name: invitation.name, email: invitation.email, state: invitation.state, created_at: invitation.created_at, expires_at: invitation.expires_at, completed_at: invitation.completed_at } : null,
       };
@@ -136,6 +140,21 @@ async function lifecycleRequest(request: Request, context: { params: Promise<{ i
   return { session, id };
 }
 
+const CANCEL_CONFLICT = "This setup cannot be cancelled now: it may have records, be activated, or have an admin finishing their invitation (resolve it first). Suspend an active business instead.";
+
+/**
+ * Best-effort cleanup of a cancelled business's logos. The business is already gone, so a failure only
+ * leaves unused files under its id (harmless, private to the platform); it is logged, not reported.
+ */
+async function removeBusinessLogos(businessId: string) {
+  try {
+    const logos = createSupabaseAdmin().storage.from("business-branding");
+    const listed = await logos.list(businessId, { limit: 100 });
+    const paths = (listed.data ?? []).map(file => `${businessId}/${file.name}`);
+    if (listed.error || (paths.length && (await logos.remove(paths)).error)) console.error("Cancelled business logo cleanup failed");
+  } catch { console.error("Cancelled business logo cleanup unavailable"); }
+}
+
 function checkLifecycleResult(error: { code: string } | null, conflict: string) {
   if (!error) return;
   if (error.code === "42501") throw new PlatformAccessError("You cannot change this business.", 403);
@@ -147,8 +166,14 @@ function checkLifecycleResult(error: { code: string } | null, conflict: string) 
 export async function deleteBusiness(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { session, id } = await lifecycleRequest(request, context);
+    const { data: business, error: lookupError } = await session.from("businesses").select("slug,status,isolation_ready").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!business) throw new PlatformAccessError("Business not found.", 404);
+    if (lifecycleActionFor(business) !== "delete") throw new PlatformAccessError(CANCEL_CONFLICT, 409);
+    // The database decides first; only after it deleted the business are its logos removed.
     const { error } = await session.rpc("platform_delete_business", { p_business_id: id });
-    checkLifecycleResult(error, "Only an empty business in setup can be deleted. This business may already have members, invitation history, branding or records.");
+    checkLifecycleResult(error, CANCEL_CONFLICT);
+    await removeBusinessLogos(id);
     return Response.json({ deleted: true }, { headers });
   } catch (error) { return failure(error); }
 }

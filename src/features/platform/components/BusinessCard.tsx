@@ -1,6 +1,7 @@
 "use client";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BusinessName } from "./ConsoleUi";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { businessEntryPath } from "@/features/workspaces/business-address";
@@ -65,9 +66,8 @@ export function BusinessCard({ business, actions }: { business: PlatformBusiness
   const canManageInvite = inSetup && !business.owner_assigned && invite === "pending" && actions.inviteEnabled;
   const canResolve = inSetup && !business.owner_assigned && !statusUnknown && invite === "review" && actions.inviteEnabled;
   const canActivate = inSetup && business.owner_assigned && actions.activationEnabled;
-  const lifecycleAction = actions.onLifecycle && !["ahaa", "aaha"].includes(business.slug)
-    ? businessLifecycleAction(business, statusUnknown)
-    : null;
+  // Decided by the server; a setup cancellation waits while invitation status is unknown.
+  const lifecycleAction = actions.onLifecycle && !(business.lifecycle === "delete" && statusUnknown) ? business.lifecycle ?? null : null;
   const steps = [
     { label: "Registered", done: true },
     { label: "Admin ready", done: admin.done },
@@ -79,9 +79,7 @@ export function BusinessCard({ business, actions }: { business: PlatformBusiness
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold text-secondary-foreground ring-1 ring-inset ring-border">{initials(business.name)}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="truncate text-sm font-semibold">{actions.onOpen
-            ? <button type="button" onClick={() => actions.onOpen?.(business)} className="truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{business.name}</button>
-            : business.name}</h3>
+          <h3 className="min-w-0 truncate text-sm font-semibold"><BusinessName name={business.name} onOpen={actions.onOpen ? () => actions.onOpen?.(business) : undefined} /></h3>
           <StatusPill status={business.status} />
         </div>
         <p className="truncate font-mono text-xs text-muted-foreground">{entryPath}</p>
@@ -117,19 +115,9 @@ export function BusinessCard({ business, actions }: { business: PlatformBusiness
       {actions.onBranding && <Button size="lg" variant="outline" onClick={() => actions.onBranding?.(business)}>Branding</Button>}
       {canManageInvite && <Button size="lg" variant="destructive" onClick={() => actions.onRevoke(business)}>Revoke</Button>}
       {(lifecycleAction === "delete" || lifecycleAction === "suspend") && <Button size="lg" variant="destructive" onClick={() => actions.onLifecycle?.(business, lifecycleAction)}>
-        {lifecycleAction === "delete" ? "Delete business" : "Suspend business"}
+        {lifecycleAction === "delete" ? "Cancel setup" : "Suspend business"}
       </Button>}
     </div>
   </li>;
 }
 
-function businessLifecycleAction(business: PlatformBusiness, statusUnknown: boolean): BusinessLifecycleAction | null {
-  if (business.isolation_ready) {
-    if (business.status === "active") return "suspend";
-    if (business.status === "suspended") return "restore";
-    return null;
-  }
-  if (business.status === "provisioning" && !business.owner_assigned && !business.invitation && !statusUnknown
-    && !Object.values(business.branding ?? {}).some(Boolean) && !Object.values(business.invoice_contact ?? {}).some(Boolean) && !business.ai_scan_configured) return "delete";
-  return null;
-}
