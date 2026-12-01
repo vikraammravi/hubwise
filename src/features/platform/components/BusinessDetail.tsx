@@ -89,13 +89,13 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
       <ul><BusinessCard business={business} actions={{ ...actions, onOpen: undefined }} /></ul>
     </Panel>
 
-    <Panel title="Usage" description="Counts and dates only. No sales amounts or customer records leave a business.">
+    <Panel title="Usage" description="Setup, people and features. Counts and dates only, never sales amounts or customer records.">
       {report.loading && !report.data ? <LoadingState label="Loading usage…" />
-        : usage ? <BusinessUsageCard business={business} usage={usage} scans={scans} now={now} onManage={manage} />
+        : usage ? <BusinessUsageCard business={business} usage={usage} now={now} />
         : <p className="px-5 py-8 text-center text-sm text-muted-foreground">{report.error ?? "No usage recorded yet."}</p>}
     </Panel>
 
-    {usage && business.status !== "provisioning" && <ScanBillingPanel billing={billing} scan={usage.aiScan} name={business.name} onManage={manage} />}
+    {usage && business.status !== "provisioning" && <ScanBillingPanel usage={usage} scans={scans} billing={billing} name={business.name} now={now} onManage={manage} />}
 
     <Panel title="Activity" description="Who changed what, newest first.">
       <div className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground sm:px-5"><History aria-hidden className="size-3.5" />Registration, admin, access, branding, invoice details and AI scanning changes</div>

@@ -28,7 +28,7 @@ it("shows platform totals, the scan trend and one compact row per business that 
   expect(row).toHaveTextContent("4/5");
   expect(row).toHaveTextContent("Watch");
   // Detailed cards and scan controls live on the business page, not here.
-  expect(screen.queryByRole("button", { name: /Manage AI scanning/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /limit and price/ })).not.toBeInTheDocument();
   expect(screen.queryByText("Catering")).not.toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "Spice Route" }));
   expect(onOpen).toHaveBeenCalledWith(business);

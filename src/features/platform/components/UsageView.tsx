@@ -66,7 +66,6 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
             <th scope="col" className="px-4 py-2 font-medium sm:px-5">Business</th>
             <th scope="col" className="hidden w-28 px-3 py-2 font-medium sm:table-cell">Health</th>
             <th scope="col" className="w-28 px-3 py-2 text-right font-medium">AI scans</th>
-            <th scope="col" className="hidden w-28 px-3 py-2 text-right font-medium sm:table-cell">AI charge</th>
             <th scope="col" className="hidden w-32 px-3 py-2 text-right font-medium md:table-cell">Signed in (7 days)</th>
             <th scope="col" className="hidden w-20 px-3 py-2 text-right font-medium md:table-cell">Setup</th>
             <th scope="col" className="hidden w-32 px-4 py-2 text-right font-medium sm:table-cell sm:px-5">Last activity</th>
@@ -79,13 +78,13 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
                 <BusinessName name={business.name} onOpen={() => onOpen(business)} className="min-w-0 font-medium" />
                 <StatusPill status={business.status} />
               </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">{health.label} · {billing ? `${formatCents(currentMonth(billing)?.chargeCents ?? 0)} AI · ` : ""}{lastSeen(usage.lastActivityAt, now).toLowerCase()}</p>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">{health.label} · {lastSeen(usage.lastActivityAt, now).toLowerCase()}</p>
             </td>
             <td className="hidden px-3 py-3 sm:table-cell"><HealthBadge health={health} /></td>
             <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{usage.aiScan.enabled ? `${usage.aiScan.thisMonth} / ${usage.aiScan.monthlyLimit}` : "Off"}
+              <span className="block text-xs text-muted-foreground">{billing ? <>{formatCents(currentMonth(billing)?.chargeCents ?? 0)}<span className="sr-only"> charged this month</span></> : "Charge unknown"}</span>
               {!!scans?.failed && <span className="block text-xs font-medium text-red-700">{scans.failed} failed<span className="sr-only">{scans.lastFailureReason ? `, latest: ${SCAN_REASON_LABELS[scans.lastFailureReason]}` : ""}</span></span>}
             </td>
-            <td className="hidden whitespace-nowrap px-3 py-3 text-right tabular-nums sm:table-cell">{billing ? formatCents(currentMonth(billing)?.chargeCents ?? 0) : "—"}</td>
             <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{usage.people.active7d}</td>
             <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{setupProgress(usage).done}/{SETUP_STEPS.length}</td>
             <td className="hidden whitespace-nowrap px-4 py-3 text-right text-xs text-muted-foreground sm:table-cell sm:px-5">{lastSeen(usage.lastActivityAt, now)}</td>

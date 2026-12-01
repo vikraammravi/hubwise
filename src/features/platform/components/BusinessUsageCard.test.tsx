@@ -30,15 +30,12 @@ beforeEach(() => {
   vi.mocked(fetchBusinessActivity).mockResolvedValue([]);
 });
 
-it("summarises a business's setup, AI scanning and feature use without amounts", () => {
+it("summarises a business's setup and feature use, leaving AI scanning to its own panel", () => {
   render(<BusinessUsageCard business={business} usage={usage()[0]} now={now} />);
   expect(screen.getByText("4/5")).toBeInTheDocument();
-  expect(screen.getByText(/of 10 this month/)).toBeInTheDocument();
-  expect(screen.getByText("Near allowance")).toBeInTheDocument();
-  expect(screen.getByRole("meter", { name: "AI scans used this month by Spice Route" })).toHaveAttribute("aria-valuenow", "9");
   expect(screen.getByText("Orders").closest("li")).toHaveTextContent("12 · yesterday");
   expect(screen.getByText("Catering").closest("li")).toHaveTextContent("Not used yet");
-  expect(screen.getByText("No scans yet")).toBeInTheDocument();
+  expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/\$/);
 });
 
@@ -46,8 +43,8 @@ it("lets a superadmin change AI scanning from the business page", async () => {
   const refresh = vi.fn();
   render(<BusinessDetail business={business} actions={actions} canManageScans onBack={vi.fn()}
     report={{ data: { usage: usage({ enabled: false, this_month: 0 }), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh }} />);
-  expect(screen.getAllByText("Off")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Manage AI scanning for Spice Route" }));
+  expect(screen.getByText("Off")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Set limit and price for Spice Route" }));
   const dialog = within(screen.getByRole("dialog"));
   fireEvent.click(dialog.getByRole("checkbox"));
   fireEvent.change(dialog.getByLabelText("Scans a month"), { target: { value: "abc" } });
@@ -69,19 +66,25 @@ it("lets a superadmin change AI scanning from the business page", async () => {
 
 it("shows charges, the price and each branch's use on the business page", async () => {
   const props = { business, actions, canManageScans: true, onBack: vi.fn() };
-  const data = { usage: usage(), generatedAt: "2026-11-25T12:00:00Z" };
+  const scans = { recent: [], lastSuccessAt: null, businesses: [{ businessId: business.id, succeeded: 8, failed: 1, refunded: 0, problemsInRow: 1, lastFailureAt: "2026-11-25T11:00:00Z", lastFailureReason: "key_rejected" as const }] };
+  const data = { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" };
   const { rerender } = render(<BusinessDetail {...props} report={{ data: { ...data, billing: billing() }, loading: false, error: null, refresh: vi.fn() }} />);
   const panel = screen.getByRole("region", { name: "AI scans and charges" });
   expect(panel).toHaveTextContent("Charge this monthCA$0.808 successful scans");
   expect(panel).toHaveTextContent("Price per scanCA$0.10");
   expect(within(panel).getByRole("table", { name: "AI scans by branch for Spice Route" })).toHaveTextContent("North9");
   expect(within(panel).getByRole("table", { name: "AI scan charges by month for Spice Route" })).toHaveTextContent("Oct 20264 (4 before charges began)CA$0.00");
-  expect(panel).toHaveTextContent("Used this month9 / 10");
+  expect(within(panel).getByRole("meter", { name: "AI scans used this month by Spice Route" })).toHaveAttribute("aria-valuenow", "9");
+  expect(panel).toHaveTextContent("9 of 10 this month");
+  expect(panel).toHaveTextContent("Near allowance");
+  expect(panel).toHaveTextContent("Latest failure");
+  // AI scanning appears in one place only.
+  expect(screen.getAllByRole("meter")).toHaveLength(1);
   expect(panel).toHaveTextContent("Azure cost, at mostCA$0.26");
   // Scanning can still be switched off when charges cannot be loaded; the price is left alone.
   rerender(<BusinessDetail {...props} report={{ data: { ...data, billing: null }, loading: false, error: null, refresh: vi.fn() }} />);
   expect(screen.getByText("Charges could not be loaded right now.")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Manage AI scanning for Spice Route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Set limit and price for Spice Route" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.queryByLabelText("Price per scan (CA$)")).not.toBeInTheDocument();
   fireEvent.click(dialog.getByRole("checkbox"));
@@ -92,7 +95,7 @@ it("shows charges, the price and each branch's use on the business page", async 
 it("offers scan settings only once a business is active (businesses in setup cannot scan yet)", () => {
   render(<BusinessDetail business={{ ...business, status: "provisioning", isolation_ready: false }} actions={actions} canManageScans onBack={vi.fn()}
     report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
-  expect(screen.queryByRole("button", { name: /Manage AI scanning/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Set limit and price/ })).not.toBeInTheDocument();
 });
 
 it("dates activity from the real clock when usage has not loaded", async () => {
