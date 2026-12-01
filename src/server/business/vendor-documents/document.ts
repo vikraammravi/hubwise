@@ -84,7 +84,7 @@ export async function POST(request: Request, context: Context) {
     if (error || !row) throw new Error("Receipt not found.");
     const { data: allowed, error: quotaError } = await db.rpc(businessWorkspacesEnabled() ? "reserve_receipt_scan_for_business" : "reserve_receipt_scan", { ...(businessWorkspacesEnabled() ? { p_business_id: businessId } : {}), p_receipt_id: id, p_user_id: user.id });
     if (quotaError) throw new Error("Scan limits are not configured. Apply the receipt migration.");
-    if (!allowed) return Response.json({ error: "Scan limit reached or another scan is running. AI scanning may be off for this business, its monthly allowance used, or the daily limit of 10 per user reached. Manual entry remains available." }, { status: 429 });
+    if (!allowed) return Response.json({ error: "Scan limit reached or another scan is running. AI scanning may be off for this business, its monthly limit reached, or the daily limit of 10 per user reached. Manual entry remains available." }, { status: 429 });
     // Pin this attempt by its start time, so a late failure can never close someone's newer attempt.
     const { data: reserved } = await receiptScope(db.from("purchase_receipts").select("scan_started_at"), locationId, businessId).eq("id", id).maybeSingle();
     const startedAt: string | null = reserved?.scan_started_at ?? null;

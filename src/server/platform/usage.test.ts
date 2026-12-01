@@ -47,14 +47,17 @@ it("explains when the usage migration is missing without leaking database detail
 
 it("saves a validated AI scan setting", async () => {
   rpc(queryResult({ enabled: false, monthly_limit: 25 }));
-  const response = await updateBusinessAiScan(patch({ enabled: false, monthlyLimit: 25 }), context());
+  const response = await updateBusinessAiScan(patch({ enabled: false, monthlyLimit: 25, priceCents: 10 }), context());
   expect(response.status).toBe(200);
-  expect(db.rpc).toHaveBeenCalledWith("platform_set_business_ai_scan", { p_business_id: businessId, p_enabled: false, p_monthly_limit: 25 });
+  expect(db.rpc).toHaveBeenCalledWith("platform_set_business_ai_scan", { p_business_id: businessId, p_enabled: false, p_monthly_limit: 25, p_price_cents: 10 });
+  // Without a price, the stored price is kept.
+  await updateBusinessAiScan(patch({ enabled: false, monthlyLimit: 25 }), context());
+  expect(db.rpc).toHaveBeenLastCalledWith("platform_set_business_ai_scan", { p_business_id: businessId, p_enabled: false, p_monthly_limit: 25 });
 });
 
 it.each([
   [{ enabled: "yes", monthlyLimit: 5 }], [{ enabled: true, monthlyLimit: -1 }], [{ enabled: true, monthlyLimit: 10001 }],
-  [{ enabled: true, monthlyLimit: 2.5 }], [{ enabled: true }], ["not json"], [[1]],
+  [{ enabled: true, monthlyLimit: 2.5 }], [{ enabled: true }], [{ enabled: true, monthlyLimit: 5, priceCents: null }], [{ enabled: true, monthlyLimit: 5, priceCents: 1001 }], [{ enabled: true, monthlyLimit: 5, priceCents: 1.5 }], [{ enabled: true, monthlyLimit: 5, priceCents: "1" }], ["not json"], [[1]],
 ])("rejects %j without calling the database", async body => {
   rpc(queryResult(null));
   expect((await updateBusinessAiScan(patch(body), context())).status).toBe(400);
@@ -97,4 +100,15 @@ it("adds the scan report to usage, and still returns usage when it cannot be rea
   const response = await getBusinessUsage();
   expect(response.status).toBe(200);
   expect((await response.json()).scans).toBeNull();
+});
+
+it("adds charges to usage, and reports them as unavailable when they cannot be read", async () => {
+  const answer = (billing: ReturnType<typeof queryResult>) => db.rpc.mockImplementation((name: string) => name === "platform_is_administrator" ? queryResult(true)
+    : name === "platform_ai_billing" ? billing : queryResult([{ business_id: businessId }]));
+  answer(queryResult([{ business_id: businessId, price_cents: 10, months: [], branches: [] }]));
+  expect((await (await getBusinessUsage()).json()).billing).toEqual([{ businessId, priceCents: 10, months: [], branches: [] }]);
+  answer(queryResult(null, { code: "PGRST202", message: "missing" } as { message: string }));
+  const response = await getBusinessUsage();
+  expect(response.status).toBe(200);
+  expect((await response.json()).billing).toBeNull();
 });

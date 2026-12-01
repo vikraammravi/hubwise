@@ -43,7 +43,7 @@ const ADVICE: Partial<Record<ScanReason, string>> = {
   not_configured: "Check the Azure address and key in Vercel, then redeploy.",
   key_rejected: "Check that the Azure subscription is active, then the key in Vercel.",
   access_blocked: "Check the scanner's network and firewall settings in Azure.",
-  limit_reached: "The Azure free tier may be used up or too many scans ran at once.",
+  limit_reached: "The Azure limit may be used up or too many scans ran at once.",
   service_error: "Azure may be having an outage. Try again later.",
 };
 

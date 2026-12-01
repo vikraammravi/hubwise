@@ -84,7 +84,7 @@ export default function ReceiptsPage() {
     catch (e) { throw e; }
   }
   return <div className="max-w-[1400px] mx-auto min-w-0 space-y-5">
-    <PageHeader title="Vendor Invoices" subtitle="10 AI scans per user per day · 4 MB per file · 100 scans/month per environment." actions={!receipt && <ReceiptUploadDialog onUpload={upload} />} />
+    <PageHeader title="Vendor Invoices" subtitle="10 AI scans per user per day · shared monthly limit · 4 MB per file." actions={!receipt && <ReceiptUploadDialog onUpload={upload} />} />
     {pageError && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{pageError}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     {receipt ? <ReceiptReview key={`${receipt.id}-${revision}`} receipt={receipt} busy={busy} onSave={save} onScan={scan} onClose={() => { setReceipt(null); void refresh(); }} /> : <>

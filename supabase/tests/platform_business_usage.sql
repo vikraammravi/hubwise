@@ -45,7 +45,7 @@ begin
   if not blocked then raise exception 'Unknown business accepted'; end if;
   perform public.platform_set_business_ai_scan(fixture,true,100);
   if (select settings ? 'ai_scan' from public.businesses where id=fixture) then raise exception 'Default setting was stored'; end if;
-  if public.platform_set_business_ai_scan(fixture,false,25) <> '{"enabled":false,"monthly_limit":25}'::jsonb then raise exception 'Setting not returned'; end if;
+  if public.platform_set_business_ai_scan(fixture,false,25) - 'price_cents' <> '{"enabled":false,"monthly_limit":25}'::jsonb then raise exception 'Setting not returned'; end if;
 
   usage := public.platform_business_usage();
   select value into entry from jsonb_array_elements(usage) where value->>'business_id' = fixture::text;

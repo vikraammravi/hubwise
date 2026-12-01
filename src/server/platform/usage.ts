@@ -2,6 +2,7 @@ import "server-only";
 import { hasSameOrigin } from "@/lib/request-origin";
 import { validBusinessId } from "@/features/workspaces/context";
 import { AI_SCAN_MAX_MONTHLY, parseBusinessUsage } from "@/features/platform/usage-model";
+import { parseBilling, validScanPrice } from "@/features/platform/billing-model";
 import { parseActivity } from "@/features/platform/activity";
 import { parseScanReport } from "@/features/platform/scan-health";
 import { PlatformAccessError, platformSession } from "./access";
@@ -12,21 +13,21 @@ function failure(error: unknown, fallback: string) {
   return Response.json({ error: known ? error.message : fallback }, { status: known ? error.status : 503, headers });
 }
 
-/** Usage per business (counts and dates only) for the console. */
+/** Usage per business (counts, dates and AI scan charges) for the console. */
 export async function getBusinessUsage() {
   try {
     const session = await platformSession();
-    const [result, scans] = await Promise.all([session.rpc("platform_business_usage"), session.rpc("platform_scan_report")]);
+    const [result, scans, billing] = await Promise.all([session.rpc("platform_business_usage"), session.rpc("platform_scan_report"), session.rpc("platform_ai_billing")]);
     if (result.error) {
       if (result.error.code === "42501") throw new PlatformAccessError("Platform access is required.", 403);
       throw new PlatformAccessError("Usage is not available yet. Apply the usage migration first.", 503);
     }
-    // Scan outcomes are optional: usage still loads if they cannot be read, and the console says so.
-    return Response.json({ usage: parseBusinessUsage(result.data), scans: scans.error ? null : parseScanReport(scans.data), generatedAt: new Date().toISOString() }, { headers });
+    // Scan outcomes and charges are optional: usage still loads if they cannot be read, and the console says so.
+    return Response.json({ usage: parseBusinessUsage(result.data), scans: scans.error ? null : parseScanReport(scans.data), billing: billing.error ? null : parseBilling(billing.data), generatedAt: new Date().toISOString() }, { headers });
   } catch (error) { return failure(error, "Unable to load usage. Please try again."); }
 }
 
-/** Turns AI scanning on or off for a business and sets its monthly allowance. */
+/** Turns AI scanning on or off for a business and sets its monthly limit and price per scan. */
 export async function updateBusinessAiScan(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     if (!hasSameOrigin(request)) throw new PlatformAccessError("Request not allowed.", 403);
@@ -37,14 +38,17 @@ export async function updateBusinessAiScan(request: Request, context: { params: 
     if (raw.length > 1024) throw new PlatformAccessError("Scan settings are too large.", 413);
     let values: unknown;
     try { values = JSON.parse(raw); } catch { throw new PlatformAccessError("Invalid scan settings.", 400); }
-    const { enabled, monthlyLimit } = (values && typeof values === "object" && !Array.isArray(values) ? values : {}) as Record<string, unknown>;
+    const { enabled, monthlyLimit, priceCents } = (values && typeof values === "object" && !Array.isArray(values) ? values : {}) as Record<string, unknown>;
     if (typeof enabled !== "boolean") throw new PlatformAccessError("Choose whether AI scanning is on.", 400);
     if (typeof monthlyLimit !== "number" || !Number.isInteger(monthlyLimit) || monthlyLimit < 0 || monthlyLimit > AI_SCAN_MAX_MONTHLY) {
-      throw new PlatformAccessError(`Choose a monthly allowance between 0 and ${AI_SCAN_MAX_MONTHLY}.`, 400);
+      throw new PlatformAccessError(`Choose a monthly limit between 0 and ${AI_SCAN_MAX_MONTHLY}.`, 400);
     }
-    const result = await session.rpc("platform_set_business_ai_scan", { p_business_id: id, p_enabled: enabled, p_monthly_limit: monthlyLimit });
+    if (priceCents !== undefined && !validScanPrice(priceCents)) throw new PlatformAccessError("Choose a price per scan from $0.00 to $10.00.", 400);
+    const result = await session.rpc("platform_set_business_ai_scan", { p_business_id: id, p_enabled: enabled, p_monthly_limit: monthlyLimit,
+      // Left out, the price stays as it is.
+      ...(priceCents === undefined ? {} : { p_price_cents: priceCents }) });
     if (result.error) {
-      if (result.error.code === "22023") throw new PlatformAccessError(`Choose a monthly allowance between 0 and ${AI_SCAN_MAX_MONTHLY}.`, 400);
+      if (result.error.code === "22023") throw new PlatformAccessError("Check the scan limit and price.", 400);
       if (result.error.code === "P0002") throw new PlatformAccessError("Business not found.", 404);
       if (result.error.code === "42501") throw new PlatformAccessError("Platform access is required.", 403);
       throw result.error;

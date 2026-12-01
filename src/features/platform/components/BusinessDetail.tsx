@@ -18,6 +18,7 @@ import type { UsageReport } from "./UsageView";
 import { BusinessUsageCard } from "./BusinessUsageCard";
 import { Panel } from "./ConsoleUi";
 import { ScanIssueBanner } from "./ScanIssueBanner";
+import { ScanBillingPanel } from "./ScanBillingPanel";
 import { AiScanDialog, type AiScanTarget } from "./AiScanDialog";
 
 
@@ -55,7 +56,11 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
   useEffect(() => { heading.current?.focus(); }, [business.id]);
   const usage = report.data?.usage.find(entry => entry.businessId === business.id);
   const scans = report.data?.scans?.businesses.find(entry => entry.businessId === business.id);
+  const billing = report.data?.billing?.find(entry => entry.businessId === business.id);
   const health = businessHealth(business, usage, now, scans);
+  // Without the current price only the switch and limit can be changed; the price is kept.
+  const manage = canManageScans && business.status !== "provisioning" && usage
+    ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan, priceCents: billing?.priceCents }) : undefined;
   const address = businessEntryPath(business.slug) ?? `/${business.slug}`;
 
   return <div className="space-y-6">
@@ -84,12 +89,13 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
       <ul><BusinessCard business={business} actions={{ ...actions, onOpen: undefined }} /></ul>
     </Panel>
 
-    <Panel title="Usage" description="Counts and dates only. No amounts or customer records leave a business.">
+    <Panel title="Usage" description="Counts and dates only. No sales amounts or customer records leave a business.">
       {report.loading && !report.data ? <LoadingState label="Loading usage…" />
-        : usage ? <BusinessUsageCard business={business} usage={usage} scans={scans} now={now}
-            onManage={canManageScans && business.status !== "provisioning" ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan }) : undefined} />
+        : usage ? <BusinessUsageCard business={business} usage={usage} scans={scans} now={now} onManage={manage} />
         : <p className="px-5 py-8 text-center text-sm text-muted-foreground">{report.error ?? "No usage recorded yet."}</p>}
     </Panel>
+
+    {usage && business.status !== "provisioning" && <ScanBillingPanel billing={billing} scan={usage.aiScan} name={business.name} onManage={manage} />}
 
     <Panel title="Activity" description="Who changed what, newest first.">
       <div className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground sm:px-5"><History aria-hidden className="size-3.5" />Registration, admin, access, branding, invoice details and AI scanning changes</div>

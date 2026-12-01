@@ -21,7 +21,7 @@ Read `docs/module-structure.md`, `docs/backend-separation.md` and `tests/README.
 - Branch inventory uses whole units. Used = Opening + Received - Wasted - Closing. Wasted and Closing are editable; Used is derived. Confirm current received-stock implementation before changing pickup/inventory integration.
 - Individual invoices support review/editing; combining eligibility requires completed, settled, unbilled orders. Published combined-invoice amounts are snapshots. Do not silently rewrite previously published financial data.
 - Catalog history uses archival/soft deletion where prior records reference an item; category/unit archival and duplicate-name behavior must retain references.
-- Vendor files are private. User roles, business/branch scope, original-file signing, duplicate restoration and scan reservation must be checked in server/database paths. Existing scan ceilings are 10/user/day and 100/environment/month, not an Azure billing guarantee. Do not run paid scans as ordinary tests.
+- Vendor files are private. User roles, business/branch scope, original-file signing, duplicate restoration and scan reservation must be checked in server/database paths. Existing scan ceilings are 10/user/day, 100/business/month by default and 1,000/environment/month, not an Azure billing guarantee. Do not run paid scans as ordinary tests.
 - Reuse existing shadcn dialogs/buttons, blur overlays, consistent actions, unsaved-edit guards and date/tax formatting. Test mobile/tablet cards and desktop tables where affected. Branch mobile/tablet navigation differs from admin.
 
 ## Release checkpoint: November 4, 2026

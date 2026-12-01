@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { platformBusinesses } from "@tests/mocks/platform";
 import { fetchBusinessActivity, updateBusinessAiScan } from "../data";
 import { parseBusinessUsage } from "../usage-model";
+import { parseBilling } from "../billing-model";
 import { BusinessUsageCard } from "./BusinessUsageCard";
 import { BusinessDetail } from "./BusinessDetail";
 import type { BusinessActions } from "./BusinessCard";
@@ -18,6 +19,9 @@ const usage = (scan: Record<string, unknown> = {}) => parseBusinessUsage([{
   people: { members: 4, active_7d: 3, active_30d: 4 }, branches: 2,
   setup: { admin_signed_in: true, branch_added: true, catalog_added: true, first_order: true, first_invoice: false },
 }]);
+const billing = (overrides: Record<string, unknown> = {}) => parseBilling([{ business_id: business.id, price_cents: 10,
+  months: [{ month: "2026-10", scans: 4, unpriced: 4, charge_cents: 0 }, { month: "2026-11", scans: 8, unpriced: 0, charge_cents: 80 }],
+  branches: [{ name: "Hub", hub: true, used: 0 }, { name: "North", hub: false, used: 9 }, { name: "South", hub: false, used: 0 }], ...overrides }]);
 const actions: BusinessActions = { inviteEnabled: true, assignEnabled: true, activationEnabled: true, invitationStatusUnknown: false, businessAppOrigin: null,
   onSetUpAdmin: vi.fn(), onReissue: vi.fn(), onRevoke: vi.fn(), onActivate: vi.fn(), onResolve: vi.fn() };
 
@@ -41,25 +45,53 @@ it("summarises a business's setup, AI scanning and feature use without amounts",
 it("lets a superadmin change AI scanning from the business page", async () => {
   const refresh = vi.fn();
   render(<BusinessDetail business={business} actions={actions} canManageScans onBack={vi.fn()}
-    report={{ data: { usage: usage({ enabled: false, this_month: 0 }), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh }} />);
-  expect(screen.getByText("Off")).toBeInTheDocument();
+    report={{ data: { usage: usage({ enabled: false, this_month: 0 }), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh }} />);
+  expect(screen.getAllByText("Off")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Manage AI scanning for Spice Route" }));
   const dialog = within(screen.getByRole("dialog"));
   fireEvent.click(dialog.getByRole("checkbox"));
-  fireEvent.change(dialog.getByLabelText("Monthly allowance"), { target: { value: "abc" } });
+  fireEvent.change(dialog.getByLabelText("Scans a month"), { target: { value: "abc" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save" }));
   expect(await dialog.findByText(/whole number/)).toBeInTheDocument();
   expect(updateBusinessAiScan).not.toHaveBeenCalled();
-  fireEvent.change(dialog.getByLabelText("Monthly allowance"), { target: { value: "50" } });
+  fireEvent.change(dialog.getByLabelText("Scans a month"), { target: { value: "50" } });
+  expect(dialog.getByLabelText("Price per scan (CA$)")).toHaveValue("0.10");
+  fireEvent.change(dialog.getByLabelText("Price per scan (CA$)"), { target: { value: "12" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(updateBusinessAiScan).toHaveBeenCalledWith(business.id, { enabled: true, monthlyLimit: 50 }));
+  expect(await dialog.findByText(/price from 0.00 to 10.00/)).toBeInTheDocument();
+  expect(updateBusinessAiScan).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("Price per scan (CA$)"), { target: { value: "0.25" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updateBusinessAiScan).toHaveBeenCalledWith(business.id, { enabled: true, monthlyLimit: 50, priceCents: 25 }));
   expect(await screen.findByText("AI scanning updated for Spice Route.")).toBeInTheDocument();
   expect(refresh).toHaveBeenCalledWith(true);
 });
 
+it("shows charges, the price and each branch's use on the business page", async () => {
+  const props = { business, actions, canManageScans: true, onBack: vi.fn() };
+  const data = { usage: usage(), generatedAt: "2026-11-25T12:00:00Z" };
+  const { rerender } = render(<BusinessDetail {...props} report={{ data: { ...data, billing: billing() }, loading: false, error: null, refresh: vi.fn() }} />);
+  const panel = screen.getByRole("region", { name: "AI scans and charges" });
+  expect(panel).toHaveTextContent("Charge this monthCA$0.808 successful scans");
+  expect(panel).toHaveTextContent("Price per scanCA$0.10");
+  expect(within(panel).getByRole("table", { name: "AI scans by branch for Spice Route" })).toHaveTextContent("North9");
+  expect(within(panel).getByRole("table", { name: "AI scan charges by month for Spice Route" })).toHaveTextContent("Oct 20264 (4 before charges began)CA$0.00");
+  expect(panel).toHaveTextContent("Used this month9 / 10");
+  expect(panel).toHaveTextContent("Azure cost, at mostCA$0.26");
+  // Scanning can still be switched off when charges cannot be loaded; the price is left alone.
+  rerender(<BusinessDetail {...props} report={{ data: { ...data, billing: null }, loading: false, error: null, refresh: vi.fn() }} />);
+  expect(screen.getByText("Charges could not be loaded right now.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Manage AI scanning for Spice Route" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByLabelText("Price per scan (CA$)")).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updateBusinessAiScan).toHaveBeenCalledWith(business.id, { enabled: false, monthlyLimit: 10, priceCents: undefined }));
+});
+
 it("offers scan settings only once a business is active (businesses in setup cannot scan yet)", () => {
   render(<BusinessDetail business={{ ...business, status: "provisioning", isolation_ready: false }} actions={actions} canManageScans onBack={vi.fn()}
-    report={{ data: { usage: usage(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
+    report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
   expect(screen.queryByRole("button", { name: /Manage AI scanning/ })).not.toBeInTheDocument();
 });
 

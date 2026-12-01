@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { platformBusinesses } from "@tests/mocks/platform";
 import { parseBusinessUsage } from "../usage-model";
+import { parseBilling } from "../billing-model";
 import { parseScanReport } from "../scan-health";
 import { UsageView, type UsageReport } from "./UsageView";
 
@@ -12,7 +13,10 @@ const usage = (scan: Record<string, unknown> = {}) => parseBusinessUsage([{
   people: { members: 4, active_7d: 3, active_30d: 4 }, branches: 2,
   setup: { admin_signed_in: true, branch_added: true, catalog_added: true, first_order: true, first_invoice: false },
 }]);
-const report = (overrides: Partial<UsageReport> = {}): UsageReport => ({ data: { usage: usage(), scans: { recent: [], lastSuccessAt: null, businesses: [] }, generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn(), ...overrides });
+const billing = (overrides: Record<string, unknown> = {}) => parseBilling([{ business_id: business.id, price_cents: 10,
+  months: [{ month: "2026-10", scans: 4, unpriced: 0, charge_cents: 40 }, { month: "2026-11", scans: 8, unpriced: 2, charge_cents: 60 }],
+  branches: [{ name: "Hub", hub: true, used: 1 }, { name: "North", hub: false, used: 8 }], ...overrides }]);
+const report = (overrides: Partial<UsageReport> = {}): UsageReport => ({ data: { usage: usage(), scans: { recent: [], lastSuccessAt: null, businesses: [] }, billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn(), ...overrides });
 
 it("shows platform totals, the scan trend and one compact row per business that opens its page", () => {
   const onOpen = vi.fn();
@@ -28,7 +32,14 @@ it("shows platform totals, the scan trend and one compact row per business that 
   expect(screen.queryByText("Catering")).not.toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "Spice Route" }));
   expect(onOpen).toHaveBeenCalledWith(business);
-  expect(document.body.textContent).not.toMatch(/\$/);
+  expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI charges this monthCA$0.60Successful scans");
+  expect(row).toHaveTextContent("CA$0.60");
+});
+
+it("says when charges could not be loaded", () => {
+  const data = { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" };
+  render(<UsageView businesses={[business]} report={report({ data: { ...data, billing: null } })} onOpen={vi.fn()} />);
+  expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI charges this month—Could not be loaded");
 });
 
 it("shows scanning that is switched off", () => {
