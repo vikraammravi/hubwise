@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,12 +27,15 @@ export function InitialAdminDialog({ request, allowInvite = false, allowExisting
   const [error, setError] = useState("");
   const [mode, setMode] = useState<Mode | null>(null);
   const [invitation, setInvitation] = useState<{ invitationUrl: string; expiresAt: string } | null>(null);
+  // Set before the link renders: the dialog's event handlers catch up a moment after the page shows it.
+  const linkIssued = useRef(false);
   const [copied, setCopied] = useState(false);
   const activeMode: Mode = mode ?? (allowInvite ? "invite" : "existing");
 
   function close() {
     if (busy) return;
     const issued = invitation !== null;
+    linkIssued.current = false;
     setError(""); setMode(null); setInvitation(null); setCopied(false);
     onClose();
     if (issued) onInvited();
@@ -45,7 +48,9 @@ export function InitialAdminDialog({ request, allowInvite = false, allowExisting
     setBusy(true); setError("");
     try {
       if (activeMode === "invite") {
-        setInvitation(await inviteBusinessOwner(business.id, String(values.get("name") || ""), email));
+        const issued = await inviteBusinessOwner(business.id, String(values.get("name") || ""), email);
+        linkIssued.current = true;
+        setInvitation(issued);
         setCopied(false);
       } else {
         await assignBusinessOwner(business.id, email);
@@ -63,13 +68,13 @@ export function InitialAdminDialog({ request, allowInvite = false, allowExisting
   }
 
   const reissue = Boolean(request?.email);
-  return <Dialog open={business !== null} onOpenChange={open => { if (!open) close(); }}>
+  return <Dialog open={business !== null} onOpenChange={open => { if (!open && !linkIssued.current) close(); }}>
     <DialogContent
       className="sm:max-w-md"
       showCloseButton={invitation === null}
       // The one-time link cannot be shown again: only "Done" closes the dialog once it is visible.
-      onInteractOutside={event => { if (invitation) event.preventDefault(); }}
-      onEscapeKeyDown={event => { if (invitation) event.preventDefault(); }}
+      onInteractOutside={event => { if (linkIssued.current) event.preventDefault(); }}
+      onEscapeKeyDown={event => { if (linkIssued.current) event.preventDefault(); }}
     >
       <DialogHeader>
         <DialogTitle>{reissue ? "Reissue invitation" : "Set up first admin"}</DialogTitle>

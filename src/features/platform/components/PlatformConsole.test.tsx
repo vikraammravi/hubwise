@@ -444,6 +444,34 @@ it("keeps a shown invitation link open until Done is pressed", async () => {
   expect(await screen.findByText(/Invitation created/)).toBeInTheDocument();
 });
 
+it.each(["Escape", "outside click"])("keeps the invitation link open when %s lands the instant it appears", async kind => {
+  renderDirectory(<PlatformConsole {...allFlags} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Invite first admin" }));
+  const dialog = screen.getByRole("dialog", { name: "Set up first admin" });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  fireEvent.change(within(dialog).getByLabelText("Admin name"), { target: { value: "Customer Admin" } });
+  fireEvent.change(within(dialog).getByLabelText("Admin email"), { target: { value: "owner@example.invalid" } });
+  // Runs as soon as the link is in the page, before the dialog's own handlers have caught up.
+  const fired = new Promise<void>(resolve => {
+    const observer = new MutationObserver(() => {
+      if (!document.getElementById("invitation-link")) return;
+      observer.disconnect();
+      if (kind === "Escape") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      else {
+        const overlay = document.querySelector("[data-slot='dialog-overlay']")!;
+        for (const type of ["pointerdown", "pointerup", "click"]) overlay.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+      }
+      resolve();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create invitation" }));
+  await fired;
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(screen.getByLabelText("Invitation link")).toHaveValue(exampleInvitation.invitationUrl);
+  expect(screen.queryByText(/Invitation created/)).not.toBeInTheDocument();
+});
+
 it("still closes with Escape before an invitation link is shown", async () => {
   renderDirectory(<PlatformConsole {...allFlags} />);
   fireEvent.click(await screen.findByRole("button", { name: "Invite first admin" }));
