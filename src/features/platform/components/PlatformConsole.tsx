@@ -37,7 +37,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
   const list = useAsyncData(fetchBusinesses);
   const businesses = list.data?.businesses;
   const statusUnknown = list.data?.invitationsUnavailable === true;
-  const report = useAsyncData(fetchBusinessUsage);
+  const report = useAsyncData(fetchBusinessUsage, { pollInterval: 300000 });
   const [view, setView] = useState<View>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Where the business page was opened from, so leaving it returns there.
@@ -177,6 +177,8 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
         {notice && <Banner tone="success">{notice}</Banner>}
         {statusUnknown && <Banner tone="info">Invitation status is temporarily unavailable, so admin setup is paused to avoid replacing a link already shared. Refresh to try again.</Banner>}
         {list.error && <Banner tone="danger">{list.error}<Button variant="ghost" onClick={() => void list.refresh()}>Retry</Button></Banner>}
+
+        {report.error && report.data && <Banner tone="info">Usage and scanning alerts could not be refreshed; these are earlier figures.<Button variant="ghost" onClick={() => void report.refresh()}>Retry</Button></Banner>}
 
         {list.loading && !businesses ? <LoadingState label="Loading businesses…" />
           : view === "business" ? (selected

@@ -86,3 +86,15 @@ it("returns a business's parsed activity for platform admins only", async () => 
   rpc(queryResult([]), false);
   expect((await getBusinessActivity(new Request(origin), context())).status).toBe(403);
 });
+
+it("adds the scan report to usage, and still returns usage when it cannot be read", async () => {
+  const usageRows = queryResult([{ business_id: businessId }]);
+  db.rpc.mockImplementation((name: string) => name === "platform_is_administrator" ? queryResult(true) : name === "platform_scan_report"
+    ? queryResult({ recent: [{ at: "2026-12-01T00:01:00Z", succeeded: false, reason: "key_rejected" }], businesses: [] }) : usageRows);
+  expect((await (await getBusinessUsage()).json()).scans.recent[0]).toMatchObject({ reason: "key_rejected", succeeded: false });
+  db.rpc.mockImplementation((name: string) => name === "platform_is_administrator" ? queryResult(true) : name === "platform_scan_report"
+    ? queryResult(null, { code: "PGRST202", message: "missing" } as { message: string }) : usageRows);
+  const response = await getBusinessUsage();
+  expect(response.status).toBe(200);
+  expect((await response.json()).scans).toBeNull();
+});

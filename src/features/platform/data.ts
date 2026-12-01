@@ -1,5 +1,6 @@
 import type { ActivityEvent } from "./activity";
 import type { BusinessUsage } from "./usage-model";
+import type { ScanReport } from "./scan-health";
 export type OwnerInvitationState = "issued" | "processing" | "completed" | "revoked";
 export type OwnerInvitation = { name: string; email: string; state: OwnerInvitationState; created_at: string; expires_at: string; completed_at: string | null };
 import type { InvoiceContact } from "@/features/workspaces/branding-model";
@@ -92,7 +93,7 @@ export function invitationStatus(invitation: OwnerInvitation | null | undefined,
   return new Date(invitation.expires_at).getTime() <= now ? "expired" : "pending";
 }
 
-export async function fetchBusinessUsage(signal: AbortSignal): Promise<{ usage: BusinessUsage[]; generatedAt: string }> {
+export async function fetchBusinessUsage(signal: AbortSignal): Promise<{ usage: BusinessUsage[]; scans?: ScanReport | null; generatedAt: string }> {
   return send(`/api/platform/usage`, { signal }, "Unable to load usage.");
 }
 export async function updateBusinessAiScan(businessId: string, values: { enabled: boolean; monthlyLimit: number }): Promise<void> {

@@ -9,6 +9,7 @@ import { invitationStatus, type AttentionItem, type AttentionReason, type Platfo
 import { businessHealth, byHealth } from "../health";
 import { StatusPill } from "./BusinessCard";
 import { HealthBadge } from "./HealthBadge";
+import { ScanIssueBanner } from "./ScanIssueBanner";
 import { Panel, StatTile } from "./ConsoleUi";
 import type { UsageReport } from "./UsageView";
 
@@ -38,11 +39,12 @@ export function OverviewView({ businesses, report, attention, statusUnknown, att
   }, [businesses, statusUnknown]);
   const now = report.data ? Date.parse(report.data.generatedAt) : null;
   const health = useMemo(() => now === null ? [] : businesses.map(business => ({
-    business, name: business.name, health: businessHealth(business, report.data?.usage.find(entry => entry.businessId === business.id), now),
+    business, name: business.name, health: businessHealth(business, report.data?.usage.find(entry => entry.businessId === business.id), now, report.data?.scans?.businesses.find(entry => entry.businessId === business.id)),
   })).sort(byHealth), [businesses, report.data, now]);
   const needingCare = health.filter(entry => entry.health.level === "risk" || entry.health.level === "watch");
 
   return <>
+    {now !== null && <ScanIssueBanner scans={report.data?.scans} now={now} />}
     <section aria-label="Business overview" className="grid grid-cols-2 gap-3 md:grid-cols-5">
       <StatTile label="Businesses" value={counts.total} />
       <StatTile label="Active" value={counts.active} />

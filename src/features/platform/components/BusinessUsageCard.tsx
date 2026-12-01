@@ -3,10 +3,11 @@ import { AlertTriangle, CheckCircle2, Circle, ScanLine, Settings2, Users } from 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PlatformBusiness } from "../data";
+import { SCAN_REASON_LABELS, type BusinessScans } from "../scan-health";
 import { FEATURE_LABELS, SETUP_LABELS, SETUP_STEPS, USAGE_FEATURES, lastSeen, scanShare, setupProgress, type BusinessUsage } from "../usage-model";
 import { MonthlyBars } from "./MonthlyBars";
 
-function ScanMeter({ usage, name, now }: { usage: BusinessUsage; name: string; now: number }) {
+function ScanMeter({ usage, scans, name, now }: { usage: BusinessUsage; scans?: BusinessScans; name: string; now: number }) {
   const scan = usage.aiScan;
   const share = scanShare(scan);
   const state = !scan.enabled ? "off" : share >= 1 ? "used" : share >= 0.8 ? "near" : "ok";
@@ -20,12 +21,13 @@ function ScanMeter({ usage, name, now }: { usage: BusinessUsage; name: string; n
     <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label={`AI scans used this month by ${name}`} aria-valuemin={0} aria-valuemax={scan.monthlyLimit} aria-valuenow={Math.min(scan.thisMonth, scan.monthlyLimit)}>
       <div className={cn("h-full rounded-full", state === "used" ? "bg-red-600" : state === "near" ? "bg-amber-500" : state === "off" ? "bg-muted-foreground/40" : "bg-primary")} style={{ width: `${share * 100}%` }} />
     </div>
-    <p className="text-xs text-muted-foreground">{scan.lastScanAt ? <>Receipts read {scan.succeeded} · failed {scan.failed} · last scan {lastSeen(scan.lastScanAt, now).toLowerCase()}</> : "No scans yet"}</p>
+    <p className="text-xs text-muted-foreground">{scan.lastScanAt ? <>Receipts read {scans?.succeeded ?? scan.succeeded} · failed {scans?.failed ?? scan.failed} · last scan {lastSeen(scan.lastScanAt, now).toLowerCase()}</> : "No scans yet"}</p>
+    {!!scans?.failed && scans.lastFailureReason && <p className="text-xs text-red-700">Latest failure {lastSeen(scans.lastFailureAt, now).toLowerCase()}: {SCAN_REASON_LABELS[scans.lastFailureReason]}{scans.refunded > 0 ? ` · ${scans.refunded} given back to the allowance` : ""}</p>}
   </div>;
 }
 
 /** One business's usage on its console page: setup, AI scanning (with Manage) and feature use. */
-export function BusinessUsageCard({ business, usage, now, onManage }: { business: Pick<PlatformBusiness, "name">; usage: BusinessUsage; now: number; onManage?: () => void }) {
+export function BusinessUsageCard({ business, usage, scans, now, onManage }: { business: Pick<PlatformBusiness, "name">; usage: BusinessUsage; scans?: BusinessScans; now: number; onManage?: () => void }) {
   const progress = setupProgress(usage);
   return <div className="px-4 py-4 sm:px-5">
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -46,7 +48,7 @@ export function BusinessUsageCard({ business, usage, now, onManage }: { business
           <span className="flex items-center gap-1.5 text-xs font-medium"><ScanLine className="size-3.5" aria-hidden />AI scanning</span>
           {onManage && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onManage} aria-label={`Manage AI scanning for ${business.name}`}><Settings2 className="size-3.5" />Manage</Button>}
         </div>
-        <ScanMeter usage={usage} name={business.name} now={now} />
+        <ScanMeter usage={usage} scans={scans} name={business.name} now={now} />
         <MonthlyBars label={`AI scans per month for ${business.name}`} months={usage.aiScan.months} height={56} />
       </section>
 

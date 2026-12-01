@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { platformBusinesses } from "@tests/mocks/platform";
 import { parseBusinessUsage } from "../usage-model";
+import { parseScanReport } from "../scan-health";
 import { UsageView, type UsageReport } from "./UsageView";
 
 const business = { ...platformBusinesses[1], id: "11111111-1111-4111-8111-111111111111", name: "Spice Route", status: "active" as const, created_at: "2026-09-01T00:00:00Z" };
@@ -11,7 +12,7 @@ const usage = (scan: Record<string, unknown> = {}) => parseBusinessUsage([{
   people: { members: 4, active_7d: 3, active_30d: 4 }, branches: 2,
   setup: { admin_signed_in: true, branch_added: true, catalog_added: true, first_order: true, first_invoice: false },
 }]);
-const report = (overrides: Partial<UsageReport> = {}): UsageReport => ({ data: { usage: usage(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn(), ...overrides });
+const report = (overrides: Partial<UsageReport> = {}): UsageReport => ({ data: { usage: usage(), scans: { recent: [], lastSuccessAt: null, businesses: [] }, generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn(), ...overrides });
 
 it("shows platform totals, the scan trend and one compact row per business that opens its page", () => {
   const onOpen = vi.fn();
@@ -41,4 +42,25 @@ it("shows an error with retry when usage is unavailable", () => {
   expect(screen.getByText("Usage is not available yet.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(refresh).toHaveBeenCalled();
+});
+
+it("shows an outage banner and failed scans per business", () => {
+  const scans = parseScanReport({
+    recent: [1, 2, 3].map(hours => ({ at: new Date(Date.parse("2026-11-25T12:00:00Z") - hours * 3600000).toISOString(), succeeded: false, reason: "key_rejected" })),
+    last_success_at: "2026-11-24T12:00:00Z",
+    businesses: [{ business_id: business.id, succeeded: 8, failed: 3, refunded: 3, problems_in_row: 3, last_failure_at: "2026-11-25T11:00:00Z", last_failure_reason: "key_rejected" }],
+  });
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("AI scanning is down: Azure rejected the key");
+  expect(alert).toHaveTextContent("3 failed attempts in a row");
+  expect(alert).toHaveTextContent("Last successful scan: yesterday");
+  expect(alert).toHaveTextContent("subscription is active");
+  expect(within(screen.getByRole("region", { name: "By business" })).getAllByRole("row")[1]).toHaveTextContent("3 failed");
+});
+
+it("says so when scan failures could not be loaded instead of looking healthy", () => {
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  expect(screen.getByText(/Scan failures could not be loaded/)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

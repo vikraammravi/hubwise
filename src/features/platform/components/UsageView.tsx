@@ -5,16 +5,18 @@ import { Banner } from "@/components/shared/Banner";
 import { LoadingState } from "@/components/shared/Spinner";
 import type { PlatformBusiness } from "../data";
 import { businessHealth } from "../health";
+import { SCAN_REASON_LABELS, type ScanReport } from "../scan-health";
 import { SETUP_STEPS, lastSeen, setupProgress, type BusinessUsage } from "../usage-model";
 import { StatusPill } from "./BusinessCard";
 import { HealthBadge } from "./HealthBadge";
+import { ScanIssueBanner } from "./ScanIssueBanner";
 import { MonthlyBars } from "./MonthlyBars";
 import { BusinessName, Panel, StatTile } from "./ConsoleUi";
 
 /** Matches the platform ceiling in reserve_receipt_scan_for_business (Azure free tier). */
 const PLATFORM_SCAN_CEILING = 100;
 
-export type UsageReport = { data: { usage: BusinessUsage[]; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
+export type UsageReport = { data: { usage: BusinessUsage[]; scans?: ScanReport | null; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
 
 /**
  * Platform-wide usage: totals, the AI scan trend and one compact row per business. Each business's
@@ -24,7 +26,8 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
   const now = report.data ? Date.parse(report.data.generatedAt) : 0;
   const rows = useMemo(() => {
     const byId = new Map((report.data?.usage ?? []).map(usage => [usage.businessId, usage]));
-    return businesses.flatMap(business => { const usage = byId.get(business.id); return usage ? [{ business, usage, health: businessHealth(business, usage, now) }] : []; });
+    const scansById = new Map((report.data?.scans?.businesses ?? []).map(scans => [scans.businessId, scans]));
+    return businesses.flatMap(business => { const usage = byId.get(business.id); const scans = scansById.get(business.id); return usage ? [{ business, usage, scans, health: businessHealth(business, usage, now, scans) }] : []; });
   }, [businesses, report.data, now]);
   const totals = useMemo(() => {
     const months = new Map<string, number>();
@@ -42,6 +45,7 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
   if (report.error && !report.data) return <Banner tone="danger">{report.error}<Button variant="ghost" onClick={() => void report.refresh()}>Retry</Button></Banner>;
 
   return <div className="space-y-6">
+    <ScanIssueBanner scans={report.data?.scans} now={now} />
     <section aria-label="Usage summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
       <StatTile label="AI scans this month" value={totals.scans} hint={`Platform ceiling ${PLATFORM_SCAN_CEILING}`} />
       <StatTile label="Member sign-ins this week" value={totals.active7d} hint="Counted per business" />
@@ -66,7 +70,7 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
           </tr>
         </thead>
         <tbody className="divide-y">
-          {rows.map(({ business, usage, health }) => <tr key={business.id}>
+          {rows.map(({ business, usage, scans, health }) => <tr key={business.id}>
             <td className="px-4 py-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-2">
                 <BusinessName name={business.name} onOpen={() => onOpen(business)} className="min-w-0 font-medium" />
@@ -75,7 +79,9 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
               <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">{health.label} · {lastSeen(usage.lastActivityAt, now).toLowerCase()}</p>
             </td>
             <td className="hidden px-3 py-3 sm:table-cell"><HealthBadge health={health} /></td>
-            <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{usage.aiScan.enabled ? `${usage.aiScan.thisMonth} / ${usage.aiScan.monthlyLimit}` : "Off"}</td>
+            <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{usage.aiScan.enabled ? `${usage.aiScan.thisMonth} / ${usage.aiScan.monthlyLimit}` : "Off"}
+              {!!scans?.failed && <span className="block text-xs font-medium text-red-700">{scans.failed} failed<span className="sr-only">{scans.lastFailureReason ? `, latest: ${SCAN_REASON_LABELS[scans.lastFailureReason]}` : ""}</span></span>}
+            </td>
             <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{usage.people.active7d}</td>
             <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{setupProgress(usage).done}/{SETUP_STEPS.length}</td>
             <td className="hidden whitespace-nowrap px-4 py-3 text-right text-xs text-muted-foreground sm:table-cell sm:px-5">{lastSeen(usage.lastActivityAt, now)}</td>

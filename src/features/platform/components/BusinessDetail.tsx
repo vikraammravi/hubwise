@@ -17,6 +17,7 @@ import { HealthBadge } from "./HealthBadge";
 import type { UsageReport } from "./UsageView";
 import { BusinessUsageCard } from "./BusinessUsageCard";
 import { Panel } from "./ConsoleUi";
+import { ScanIssueBanner } from "./ScanIssueBanner";
 import { AiScanDialog, type AiScanTarget } from "./AiScanDialog";
 
 
@@ -53,7 +54,8 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [business.id]);
   const usage = report.data?.usage.find(entry => entry.businessId === business.id);
-  const health = businessHealth(business, usage, now);
+  const scans = report.data?.scans?.businesses.find(entry => entry.businessId === business.id);
+  const health = businessHealth(business, usage, now, scans);
   const address = businessEntryPath(business.slug) ?? `/${business.slug}`;
 
   return <div className="space-y-6">
@@ -77,13 +79,14 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
       </ul>
     </section>
 
+    {report.data && !report.data.scans && <ScanIssueBanner scans={null} now={now} />}
     <Panel title="Setup and actions" description="Admin, activation, branding and access.">
       <ul><BusinessCard business={business} actions={{ ...actions, onOpen: undefined }} /></ul>
     </Panel>
 
     <Panel title="Usage" description="Counts and dates only. No amounts or customer records leave a business.">
       {report.loading && !report.data ? <LoadingState label="Loading usage…" />
-        : usage ? <BusinessUsageCard business={business} usage={usage} now={now}
+        : usage ? <BusinessUsageCard business={business} usage={usage} scans={scans} now={now}
             onManage={canManageScans && business.status !== "provisioning" ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan }) : undefined} />
         : <p className="px-5 py-8 text-center text-sm text-muted-foreground">{report.error ?? "No usage recorded yet."}</p>}
     </Panel>

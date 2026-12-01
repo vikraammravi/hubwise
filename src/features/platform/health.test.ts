@@ -51,3 +51,9 @@ it("gives a business registered this week time to start before flagging it", () 
   expect(businessHealth(fresh, usage({ last_activity_at: null, people: { members: 1, active_7d: 0, active_30d: 0 } }), now))
     .toMatchObject({ level: "watch", reasons: ["No activity yet", "Nobody has signed in yet"] });
 });
+
+it("watches a business whose scans keep failing, unless its scanning is off", () => {
+  const scans = { businessId: "b", succeeded: 0, failed: 2, refunded: 2, problemsInRow: 2, lastFailureAt: ago(0), lastFailureReason: "key_rejected" as const };
+  expect(businessHealth(active, usage(), now, scans)).toMatchObject({ level: "watch", reasons: ["2 scans in a row stopped by a scanner problem"] });
+  expect(businessHealth(active, usage({ ai_scan: { enabled: false } }), now, scans).level).toBe("good");
+});

@@ -3,6 +3,7 @@ import { hasSameOrigin } from "@/lib/request-origin";
 import { validBusinessId } from "@/features/workspaces/context";
 import { AI_SCAN_MAX_MONTHLY, parseBusinessUsage } from "@/features/platform/usage-model";
 import { parseActivity } from "@/features/platform/activity";
+import { parseScanReport } from "@/features/platform/scan-health";
 import { PlatformAccessError, platformSession } from "./access";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -15,12 +16,13 @@ function failure(error: unknown, fallback: string) {
 export async function getBusinessUsage() {
   try {
     const session = await platformSession();
-    const result = await session.rpc("platform_business_usage");
+    const [result, scans] = await Promise.all([session.rpc("platform_business_usage"), session.rpc("platform_scan_report")]);
     if (result.error) {
       if (result.error.code === "42501") throw new PlatformAccessError("Platform access is required.", 403);
       throw new PlatformAccessError("Usage is not available yet. Apply the usage migration first.", 503);
     }
-    return Response.json({ usage: parseBusinessUsage(result.data), generatedAt: new Date().toISOString() }, { headers });
+    // Scan outcomes are optional: usage still loads if they cannot be read, and the console says so.
+    return Response.json({ usage: parseBusinessUsage(result.data), scans: scans.error ? null : parseScanReport(scans.data), generatedAt: new Date().toISOString() }, { headers });
   } catch (error) { return failure(error, "Unable to load usage. Please try again."); }
 }
 

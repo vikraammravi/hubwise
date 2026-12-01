@@ -1,4 +1,5 @@
 import { invitationStatus, type PlatformBusiness } from "./data";
+import { businessScanWarning, type BusinessScans } from "./scan-health";
 import { SETUP_LABELS, SETUP_STEPS, scanShare, setupProgress, type BusinessUsage } from "./usage-model";
 
 export type HealthLevel = "good" | "watch" | "risk" | "paused";
@@ -12,9 +13,9 @@ const DAY = 86400000;
  * - Suspended: paused (no score).
  * - In setup: at risk once a week has passed without an admin; otherwise watch while setup continues.
  * - Active: at risk with no activity for 14 days or nobody signed in for 30 days; watch with no activity
- *   for 3 days, nobody signed in this week, unfinished setup, or AI scans at 80% of the allowance.
+ *   for 3 days, nobody signed in this week, unfinished setup, AI scans at 80% of the allowance, or two scans failing in a row.
  */
-export function businessHealth(business: Pick<PlatformBusiness, "status" | "created_at" | "owner_assigned" | "invitation">, usage: BusinessUsage | undefined, now: number): BusinessHealth {
+export function businessHealth(business: Pick<PlatformBusiness, "status" | "created_at" | "owner_assigned" | "invitation">, usage: BusinessUsage | undefined, now: number, scans?: BusinessScans): BusinessHealth {
   // Rounded like lastSeen() so "No activity for N days" matches "Last activity N days ago".
   const days = (value: string | null | undefined) => value ? Math.round((now - Date.parse(value)) / DAY) : null;
   if (business.status === "suspended") return { level: "paused", label: HEALTH_LABEL.paused, reasons: ["Access is suspended"] };
@@ -46,6 +47,9 @@ export function businessHealth(business: Pick<PlatformBusiness, "status" | "crea
   const missing = SETUP_STEPS.filter(step => !usage.setup[step]);
   if (missing.length) watch.push(`Setup ${setupProgress(usage).done}/${SETUP_STEPS.length}: next ${SETUP_LABELS[missing[0]].toLowerCase()}`);
   if (usage.aiScan.enabled && usage.aiScan.monthlyLimit > 0 && scanShare(usage.aiScan) >= 0.8) watch.push(`AI scans at ${usage.aiScan.thisMonth}/${usage.aiScan.monthlyLimit} this month`);
+
+  const scanWarning = usage.aiScan.enabled ? businessScanWarning(scans) : null;
+  if (scanWarning) watch.push(scanWarning);
 
   if (risk.length) return { level: "risk", label: HEALTH_LABEL.risk, reasons: [...risk, ...watch] };
   if (watch.length) return { level: "watch", label: HEALTH_LABEL.watch, reasons: watch };
