@@ -1,12 +1,12 @@
 import "server-only";
 import type { createSupabaseAdmin } from "@/lib/supabase/admin";
-import type { ScanError, ScanFailureReason } from "@/server/infrastructure/azure-document-intelligence";
+import type { ScanError, ScanFailureReason } from "@/server/infrastructure/llama-extract";
 import { receiptScope } from "@/server/business/vendor-documents/access";
 
 type FinishScan = {
   db: ReturnType<typeof createSupabaseAdmin>; businessId: string | null; locationId: string | null; id: string; startedAt: string | null | undefined;
   succeeded?: boolean; reason?: ScanFailureReason | "interrupted"; refundUser?: string | null;
-  /** Stale-scan cleanup: leave a scan that Azure has accepted alone. */
+  /** Stale-scan cleanup: leave a scan that the scanner has accepted alone. */
   unsentOnly?: boolean;
 };
 

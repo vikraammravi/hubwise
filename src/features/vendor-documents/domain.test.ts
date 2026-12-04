@@ -1,56 +1,25 @@
 import { expect, it } from "vitest";
 import { receiptFilters, emptyReceipt, extractReceipt, receiptWarnings, validReceiptDetails } from "./domain";
-import { invoiceScan, mergedInvoiceTableScan, multiSectionScan, purchaseReceipt } from "@tests/mocks/receipts";
-it("extracts invoice fields and flags low confidence without inventing missing amounts", () => {
+import { invoiceScan, purchaseReceipt } from "@tests/mocks/receipts";
+it("maps a scanned invoice to the receipt details staff review", () => {
   const result = extractReceipt(invoiceScan);
   expect(result.details).toEqual(purchaseReceipt.details);
-  expect(result.warnings).toContain("Check TotalTax: scan confidence is low.");
-  expect(extractReceipt({}).details.total).toBeNull();
+  expect(result.warnings).toEqual(["Only the first two pages are scanned. Check the original for additional pages."]);
 });
-it("preserves items and invoice fields across scanned document sections", () => {
- const result = extractReceipt(multiSectionScan);
- expect(result.details.vendor).toBe("Bombay Foods");
- expect(result.details.items.map(item => item.description)).toEqual(["Rice", "Flour"]);
- expect(result.warnings).toContain("Multiple sections detected. Review all items and amounts against the original for duplicates, omissions, or conflicting totals.");
+it("leaves missing or malformed scanned values empty instead of inventing them", () => {
+  for (const empty of [{}, null, "text", []]) expect(extractReceipt(empty).details).toEqual(emptyReceipt());
+  const result = extractReceipt({ vendor: 12, date: "30/10/2026", currency: "dollars", total: "1,234.50", tax: "about 3", subtotal: Infinity,
+    items: [{ description: "  Milk\n 2L ", amount: "7" }, { description: "", amount: null }, "junk", { description: "Bread", quantity: 1e12 }] });
+  expect(result.details).toMatchObject({ vendor: "", date: "", currency: "CAD", total: 1234.5, tax: null, subtotal: null });
+  expect(result.details.items).toEqual([{ description: "Milk 2L", quantity: null, unitPrice: null, amount: 7 }, { description: "Bread", quantity: null, unitPrice: null, amount: null }]);
+  expect(result.warnings).toContain("Check the date: the scanned date could not be read.");
+  expect(validReceiptDetails(result.details)).toBe(true);
 });
-it("maps retail receipt fields including currency and individual items", () => {
-  const result = extractReceipt({ documents: [{ fields: { MerchantName: { valueString: "Costco" }, TransactionDate: { valueDate: "2026-10-30" }, Total: { valueCurrency: { amount: 7, currencyCode: "USD" } }, Items: { valueArray: [{ valueObject: { Name: { valueString: "Milk" }, TotalPrice: { valueCurrency: { amount: 7 } } } }] } } }] });
-  expect(result.details).toMatchObject({ vendor: "Costco", currency: "USD", total: 7, items: [{ description: "Milk", quantity: null, unitPrice: null, amount: 7 }] });
-});
-it("recovers distinct invoice items from a matching, balanced layout table", () => {
-  const result = extractReceipt(mergedInvoiceTableScan);
-  expect(result.details.items).toEqual([
-    { description: "Alpha", quantity: 1, unitPrice: 10, amount: 10 },
-    { description: "Beta", quantity: 2, unitPrice: 5, amount: 10 },
-    { description: "Gamma", quantity: 1, unitPrice: 25, amount: 25 },
-    { description: "Delta", quantity: 2, unitPrice: 4, amount: 8 },
-  ]);
-  expect(result.details).toMatchObject({ subtotal: 53, total: 53 });
-  expect(result.warnings).toContain("Items recovered from the invoice table. Check every item and amount against the original before saving.");
-});
-it.each(["ambiguous", "bad amount", "missing quantity", "wrong subtotal", "missing header"])('does not replace structured items when table evidence is %s', scenario => {
-  const input = structuredClone(mergedInvoiceTableScan);
-  if (scenario === "ambiguous") input.tables.push(structuredClone(input.tables[0]));
-  if (scenario === "bad amount") input.tables[0].cells.find(cell => cell.rowIndex === 2 && cell.columnIndex === 4)!.content = "11.00";
-  if (scenario === "missing quantity") input.tables[0].cells.find(cell => cell.rowIndex === 3 && cell.columnIndex === 2)!.content = "";
-  if (scenario === "wrong subtotal") input.documents[0].fields.SubTotal.valueCurrency.amount = 54;
-  if (scenario === "missing header") input.tables[0].cells.find(cell => cell.rowIndex === 0 && cell.columnIndex === 1)!.content = "Unknown";
-  const result = extractReceipt(input);
-  expect(result.details.items).toHaveLength(1);
-  expect(result.details.items[0].description).toBe("Alpha Beta Gamma Delta");
-  expect(result.warnings).not.toContain("Items recovered from the invoice table. Check every item and amount against the original before saving.");
-});
-it("does not apply invoice table recovery to a retail receipt", () => {
-  const input = structuredClone(mergedInvoiceTableScan);
-  const receipt = { ...input, documents: [{ fields: { MerchantName: { valueString: "Retail shop" }, Total: { valueCurrency: { amount: 53 } }, Items: input.documents[0].fields.Items } }] };
-  expect(extractReceipt(receipt).details.items).toHaveLength(1);
-});
-it("does not replace items from multiple detected document sections with one table", () => {
-  const input = structuredClone(mergedInvoiceTableScan);
-  input.documents.push({ fields: { ...structuredClone(input.documents[0].fields), Items: { valueArray: [{ valueObject: { Description: { valueString: "Other page item" }, Quantity: { valueNumber: 1 }, Amount: { valueCurrency: { amount: 12 } } } }] } } });
-  const result = extractReceipt(input);
-  expect(result.details.items.map(item => item.description)).toEqual(["Alpha Beta Gamma Delta", "Other page item"]);
-  expect(result.warnings).toContain("Multiple sections detected. Review all items and amounts against the original for duplicates, omissions, or conflicting totals.");
+it("keeps a scanned currency only when it is a three-letter code, and caps the item list", () => {
+  expect(extractReceipt({ currency: "usd" }).details.currency).toBe("USD");
+  const many = extractReceipt({ items: Array.from({ length: 301 }, (_, index) => ({ description: `Item ${index}`, amount: 1 })) });
+  expect(many.details.items).toHaveLength(300);
+  expect(many.warnings).toContain("Only the first 300 items were kept. Check the original for the rest.");
 });
 it("flags incorrect totals and missing amounts for review", () => {
   expect(receiptWarnings(purchaseReceipt.details)).toEqual([]);
@@ -74,3 +43,11 @@ it("validates invoice filters and strips query operators from searches", () => {
  expect(() => receiptFilters(new URLSearchParams({ status: "INVALID" }))).toThrow("Invalid invoice status");
  expect(() => receiptFilters(new URLSearchParams({ category: "Other" }))).toThrow("Invalid invoice category");
 });
+
+it("reads thousands separators but leaves decimal commas and impossible dates for staff", () => {
+  expect(extractReceipt({ total: "12,50", tax: ",5", subtotal: "1,234,567.89" }).details).toMatchObject({ total: null, tax: null, subtotal: 1234567.89 });
+  for (const date of ["2026-02-30", "2026-04-31", "2026-13-01"]) expect(extractReceipt({ date }).details.date).toBe("");
+  expect(extractReceipt({ date: "2028-02-29" }).details.date).toBe("2028-02-29");
+  expect(receiptWarnings({ ...purchaseReceipt.details, date: "2026-02-30" })).toContain("Enter the invoice date.");
+});
+

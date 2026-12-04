@@ -14,9 +14,8 @@ const database = { from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn(() => sto
 const context = { params: Promise.resolve({ id: purchaseReceipt.id }) };
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
-  vi.stubEnv("AZURE_DOCUMENT_SCANNING_ENABLED", "true");
-  vi.stubEnv("AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT", "https://receipt-test.cognitiveservices.azure.com");
-  vi.stubEnv("AZURE_DOCUMENT_INTELLIGENCE_KEY", "test-only");
+  vi.stubEnv("AI_SCANNING_ENABLED", "true");
+  vi.stubEnv("LLAMA_CLOUD_API_KEY", "llx-test-only-key");
   vi.mocked(receiptAccess).mockResolvedValue({ db: database, user: { id: workspaceProfile.id }, businessId, locationId: workspaceProfile.location_id } as unknown as Awaited<ReturnType<typeof receiptAccess>>);
 });
 it("applies business and branch scope before signing an authorized original", async () => {

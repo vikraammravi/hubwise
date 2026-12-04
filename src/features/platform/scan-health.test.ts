@@ -9,12 +9,12 @@ const report = (...outcomes: (ScanReason | "ok")[]) => parseScanReport({
 });
 
 it("calls scanning down after two refusals in a row, whatever interrupted attempts came between", () => {
-  expect(platformScanIssue(report("key_rejected", "interrupted", "key_rejected", "ok"))).toMatchObject({ level: "down", title: "AI scanning is down: Azure rejected the key", failures: 2 });
-  expect(platformScanIssue(report("service_error", "access_blocked", "key_rejected", "ok"))).toMatchObject({ level: "down", title: "AI scanning is down: Azure blocked access", failures: 3 });
+  expect(platformScanIssue(report("key_rejected", "interrupted", "key_rejected", "ok"))).toMatchObject({ level: "down", title: "AI scanning is down: LlamaIndex rejected the key", failures: 2 });
+  expect(platformScanIssue(report("service_error", "access_blocked", "key_rejected", "ok"))).toMatchObject({ level: "down", title: "AI scanning is down: LlamaIndex blocked access", failures: 3 });
 });
 
-it("calls it degraded after three other Azure problems", () => {
-  expect(platformScanIssue(report("limit_reached", "service_error", "limit_reached", "ok"))).toMatchObject({ level: "degraded", title: "AI scanning is having problems: Azure limit reached" });
+it("calls it degraded after three other scanner problems", () => {
+  expect(platformScanIssue(report("limit_reached", "service_error", "limit_reached", "ok"))).toMatchObject({ level: "degraded", title: "AI scanning is having problems: LlamaIndex credits or rate limit reached" });
 });
 
 it.each([

@@ -19,15 +19,14 @@ function request(method: string, body?: unknown) {
   return new Request(`https://app.test/api/admin/receipts/${purchaseReceipt.id}`, { method, headers: { origin: "https://app.test", "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 beforeEach(() => {
-  vi.stubEnv("AZURE_DOCUMENT_SCANNING_ENABLED", "true");
-  vi.stubEnv("AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT", "https://receipt-test.cognitiveservices.azure.com");
-  vi.stubEnv("AZURE_DOCUMENT_INTELLIGENCE_KEY", "test-only");
+  vi.stubEnv("AI_SCANNING_ENABLED", "true");
+  vi.stubEnv("LLAMA_CLOUD_API_KEY", "llx-test-only-key");
   vi.mocked(receiptAccess).mockResolvedValue({ db: database, user: { id: "admin-test" } } as unknown as Awaited<ReturnType<typeof receiptAccess>>);
   database.from.mockReturnValue(queryResult({ file_path: "private/original.pdf", model: "prebuilt-invoice" }));
   database.storage.from.mockReturnValue(storage);
   storage.download.mockResolvedValue({ data: new Blob(["test"], { type: "application/pdf" }), error: null });
 });
-it("does not contact Azure when a scan reservation is denied", async () => {
+it("does not contact the scanner when a scan reservation is denied", async () => {
   database.rpc.mockResolvedValue({ data: false, error: null });
   const response = await POST(request("POST"), context);
   expect(response.status).toBe(429);
@@ -35,7 +34,7 @@ it("does not contact Azure when a scan reservation is denied", async () => {
   expect(storage.download).not.toHaveBeenCalled();
   expect(database.rpc).toHaveBeenCalledWith("reserve_receipt_scan", { p_receipt_id: purchaseReceipt.id, p_user_id: "admin-test" });
 });
-it("passes the authorized business to the new reservation and still denies Azure when quota is refused", async () => {
+it("passes the authorized business to the new reservation and still contacts no scanner when quota is refused", async () => {
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
   vi.mocked(receiptAccess).mockResolvedValue({ db: database, user: { id: "admin-test" }, businessId, locationId: null } as unknown as Awaited<ReturnType<typeof receiptAccess>>);
   database.rpc.mockResolvedValue({ data: false, error: null });
@@ -93,7 +92,7 @@ it("fails closed when quota storage is unavailable", async () => {
 });
 
 const startedAt = "2026-12-01T00:01:02.123456+00:00";
-const operation = "https://receipt-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice/analyzeResults/1";
+const operation = "https://api.cloud.llamaindex.ai/api/v2/extract/ext-test0000job";
 function workspace() {
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -107,7 +106,7 @@ function closes(result: string | null) {
 }
 const finish = (reason: string | null, refundUser: string | null, succeeded = false) => ({ p_business_id: businessId, p_receipt_id: purchaseReceipt.id, p_started_at: startedAt, p_succeeded: succeeded, p_reason: reason, p_refund_user: refundUser, p_unsent_only: false });
 
-it.each([[401, "key_rejected"], [403, "access_blocked"], [429, "limit_reached"]])("gives the allowance back and reports %s as %s when Azure refuses", async (status, reason) => {
+it.each([[401, "key_rejected"], [403, "access_blocked"], [429, "limit_reached"]])("gives the allowance back and reports %s as %s when the scanner refuses", async (status, reason) => {
   workspace();
   closes("refunded");
   vi.mocked(fetch).mockResolvedValue(new Response(null, { status }));
@@ -115,11 +114,11 @@ it.each([[401, "key_rejected"], [403, "access_blocked"], [429, "limit_reached"]]
   expect(response.status).toBe(503);
   const { error } = await response.json();
   expect(error).toMatch(/by hand\. This try did not use your allowance\.$/);
-  expect(error).not.toMatch(/azure|key/i);
+  expect(error).not.toMatch(/llama|azure|key/i);
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", finish(reason, "admin-test"));
 });
 
-it("keeps the allowance used when the file is unreadable or Azure may have started", async () => {
+it("keeps the allowance used when the file is unreadable or the scanner may have started", async () => {
   workspace();
   vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 400 }));
   const unreadable = await POST(request("POST"), context);
@@ -131,7 +130,7 @@ it("keeps the allowance used when the file is unreadable or Azure may have start
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", finish("service_error", null));
 });
 
-it("gives the allowance back when the original could not be read before contacting Azure", async () => {
+it("gives the allowance back when the original could not be read before contacting the scanner", async () => {
   workspace();
   storage.download.mockResolvedValue({ data: null, error: { message: "gone" } });
   await POST(request("POST"), context);
@@ -173,21 +172,27 @@ it("waits ten minutes through an outage, then stops", async () => {
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_reason: "service_error" }));
 });
 
-it("records a stored success and an unreadable file from Azure's own result", async () => {
+it("records a stored success and an unreadable file from the scanner's own result", async () => {
   workspace();
-  database.from.mockReturnValue(queryResult(running(1)));
-  vi.mocked(fetch).mockResolvedValue(Response.json({ status: "succeeded", analyzeResult: {} }));
+    const query = queryResult(running(1));
+  database.from.mockReturnValue(query);
+  vi.mocked(fetch).mockResolvedValue(Response.json({ status: "COMPLETED", extract_result: { vendor: "Bombay Foods", total: 22.6 } }));
   expect((await GET(request("GET"), context)).status).toBe(200);
+  expect(fetch).toHaveBeenCalledWith(operation, expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer llx-test-only-key" }), redirect: "error" }));
+  expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ scan_status: "SUCCEEDED", details: expect.objectContaining({ vendor: "Bombay Foods", total: 22.6 }) }));
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_succeeded: true, p_reason: null }));
-  vi.mocked(fetch).mockResolvedValue(Response.json({ status: "failed" }));
+  database.from.mockReturnValue(queryResult(running(1)));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ status: "RUNNING" }));
+  expect((await (await GET(request("GET"), context)).json()).receipt.scan_status).toBe("RUNNING");
+  vi.mocked(fetch).mockResolvedValue(Response.json({ status: "FAILED", error_message: "broken" }));
   expect((await (await GET(request("GET"), context)).json()).receipt.scan_status).toBe("FAILED");
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_succeeded: false, p_reason: "file_rejected" }));
 });
 
-it("records a broken Azure setting as a failed attempt so the console can show it", async () => {
+it("records a broken scanner setting as a failed attempt so the console can show it", async () => {
   workspace();
   closes("refunded");
-  vi.stubEnv("AZURE_DOCUMENT_INTELLIGENCE_KEY", "");
+  vi.stubEnv("LLAMA_CLOUD_API_KEY", "");
   expect((await POST(request("POST"), context)).status).toBe(503);
   expect(fetch).not.toHaveBeenCalled();
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", finish("not_configured", "admin-test"));
@@ -195,7 +200,7 @@ it("records a broken Azure setting as a failed attempt so the console can show i
 
 it("reserves and reports nothing when scanning is switched off on purpose", async () => {
   workspace();
-  vi.stubEnv("AZURE_DOCUMENT_SCANNING_ENABLED", "false");
+  vi.stubEnv("AI_SCANNING_ENABLED", "false");
   expect((await POST(request("POST"), context)).status).toBe(400);
   expect(database.rpc).not.toHaveBeenCalled();
 });
@@ -210,13 +215,13 @@ it("promises no refund once the daily refund cap is reached", async () => {
 it("does not give up on one failed check when the next one brings the result", async () => {
   workspace();
   database.from.mockReturnValue(queryResult(running(30)));
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(Response.json({ status: "succeeded", analyzeResult: {} }));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(Response.json({ status: "COMPLETED", extract_result: {} }));
   await GET(request("GET"), context);
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_succeeded: true }));
   expect(database.rpc).not.toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_succeeded: false }));
 });
 
-it("cleans up only scans Azure never accepted, and keeps the status when nothing was closed", async () => {
+it("cleans up only scans the scanner never accepted, and keeps the status when nothing was closed", async () => {
   workspace();
   closes(null);
   database.from.mockReturnValue(queryResult({ ...running(5), operation_url: null }));
@@ -224,13 +229,33 @@ it("cleans up only scans Azure never accepted, and keeps the status when nothing
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_reason: "interrupted", p_unsent_only: true }));
 });
 
-it("pins Azure tracking and the fallback release to the same attempt", async () => {
+it("uploads, starts a two-page cost-effective extraction and pins its tracking to the same attempt", async () => {
   workspace();
-  const query = queryResult({ id: purchaseReceipt.id, file_path: "private/original.pdf", model: "prebuilt-invoice", scan_started_at: startedAt });
+  const query = queryResult({ id: purchaseReceipt.id, file_path: "private/original.pdf", model: "prebuilt-receipt", scan_started_at: startedAt });
   database.from.mockReturnValue(query);
-  vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 202, headers: { "operation-location": operation } }));
+  vi.mocked(fetch).mockImplementation(async url => String(url).endsWith("/api/v1/beta/files") ? Response.json({ id: "file-1" }) : Response.json({ id: "ext-test0000job", status: "PENDING" }));
   expect((await POST(request("POST"), context)).status).toBe(202);
+  const [, start] = vi.mocked(fetch).mock.calls[1];
+  expect(vi.mocked(fetch).mock.calls[1][0]).toBe("https://api.cloud.llamaindex.ai/api/v2/extract");
+  expect(JSON.parse(String(start?.body))).toMatchObject({ file_input: "file-1", configuration: { tier: "cost_effective", max_pages: 2, system_prompt: expect.stringContaining("receipt") } });
   expect(query.update).toHaveBeenCalledWith({ operation_url: operation });
   expect(query.eq).toHaveBeenCalledWith("scan_status", "RUNNING");
   expect(query.eq).toHaveBeenCalledWith("scan_started_at", startedAt);
+});
+
+it("never sends the key to an address that is not a LlamaIndex job, and releases such a scan", async () => {
+  workspace();
+  database.from.mockReturnValue(queryResult({ ...running(3), operation_url: "https://receipt-test.cognitiveservices.azure.com/documentintelligence/documentModels/x/analyzeResults/1" }));
+  expect((await (await GET(request("GET"), context)).json()).receipt.scan_status).toBe("FAILED");
+  expect(fetch).not.toHaveBeenCalled();
+  expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_reason: "not_configured" }));
+});
+
+it("treats a used-up credit balance as the limit, giving the allowance back", async () => {
+  workspace();
+  closes("refunded");
+  vi.mocked(fetch).mockImplementation(async url => String(url).endsWith("/api/v1/beta/files") ? Response.json({ id: "file-1" }) : new Response(null, { status: 402 }));
+  const response = await POST(request("POST"), context);
+  expect((await response.json()).error).toMatch(/busy right now/);
+  expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", finish("limit_reached", "admin-test"));
 });

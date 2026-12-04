@@ -1,9 +1,21 @@
 /** AI scan charges per business for the superadmin console: scan counts, the scan price and branch names only. */
 export const AI_SCAN_MAX_PRICE_CENTS = 1000;
-/** Matches business_ai_scan_price: the Azure price of a two-page scan, rounded up to a cent. */
+/** Matches business_ai_scan_price: about what LlamaIndex charges for a two-page scan once free credits are used. */
 export const DEFAULT_SCAN_PRICE_CENTS = 3;
-/** Most Azure can charge for one scan: CA$14.0375 per 1,000 pages, at most two pages a scan. */
-export const AZURE_MAX_CENTS_PER_SCAN = 2.8075;
+/** LlamaIndex cost-effective extraction: 8 credits a page, at most two pages a scan. */
+export const SCAN_CREDITS_PER_PAGE = 8;
+export const SCAN_MAX_CREDITS = SCAN_CREDITS_PER_PAGE * 2;
+
+/** The LlamaIndex account's credits this billing period. Shared by every environment that uses the same key. */
+export type ScannerCredits = { granted: number; remaining: number; resetsAt: string | null; plan: string };
+export function parseScannerCredits(value: unknown): ScannerCredits | null {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const whole = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  const granted = whole(raw?.granted), remaining = whole(raw?.remaining);
+  if (granted === null || remaining === null) return null;
+  const resetsAt = typeof raw?.resetsAt === "string" && !Number.isNaN(Date.parse(raw.resetsAt)) ? raw.resetsAt : null;
+  return { granted, remaining, resetsAt, plan: typeof raw?.plan === "string" ? raw.plan : "" };
+}
 
 export type BillingMonth = { month: string; scans: number; unpriced: number; chargeCents: number };
 export type BranchScans = { name: string; hub: boolean; used: number };

@@ -2,7 +2,7 @@
 import { AlertTriangle, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { AZURE_MAX_CENTS_PER_SCAN, currentMonth, formatCents, type BusinessBilling } from "../billing-model";
+import { SCAN_MAX_CREDITS, currentMonth, formatCents, type BusinessBilling } from "../billing-model";
 import { SCAN_REASON_LABELS, type BusinessScans } from "../scan-health";
 import { lastSeen, monthLabel, scanShare, type BusinessUsage } from "../usage-model";
 import { Panel, StatTile } from "./ConsoleUi";
@@ -37,7 +37,7 @@ export function ScanBillingPanel({ usage, scans, billing, name, now, onManage }:
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           <StatTile label="Charge this month" value={formatCents(month.chargeCents)} hint={`${month.scans} successful ${month.scans === 1 ? "scan" : "scans"}`} />
           <StatTile label="Price per scan" value={formatCents(billing.priceCents)} hint="For new scans" />
-          <StatTile label="Azure cost, at most" value={formatCents(Math.ceil(usage.aiScan.thisMonth * AZURE_MAX_CENTS_PER_SCAN))} hint="This month, estimate" />
+          <StatTile label="LlamaIndex credits, at most" value={(usage.aiScan.thisMonth * SCAN_MAX_CREDITS).toLocaleString("en-CA")} hint={`This month, up to ${SCAN_MAX_CREDITS} a scan`} />
         </div>
         <div className="grid gap-5 md:grid-cols-2">
           <table aria-label={`AI scans by branch for ${name}`} className="w-full self-start text-sm">
@@ -60,7 +60,7 @@ export function ScanBillingPanel({ usage, scans, billing, name, now, onManage }:
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">Used includes failed scans that still cost a page, so it can be higher than charged scans. A new price applies to new scans only.</p>
+        <p className="text-xs text-muted-foreground">Used includes failed scans that may still have used credits, so it can be higher than charged scans. A new price applies to new scans only.</p>
       </>}
     </div>
   </Panel>;

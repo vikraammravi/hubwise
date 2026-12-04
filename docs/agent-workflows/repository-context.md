@@ -57,7 +57,11 @@ Use focused tests first; run boundaries, TypeScript, lint, wider regression and 
 
 Git pushes, Vercel builds, environment variables and database migrations are separate release events. Record each explicitly. Skills do not authorize new emails, paid provider calls, permission grants, destructive resets or production mutations beyond the user's actual request. Keep credentials, `.env*`, private backups and unrelated report files out of commits.
 
-## Hosted scanner checkpoint: November 5, 2026
+## AI scanner: December 4, 2026
+
+Azure Document Intelligence is removed; receipts are read by LlamaIndex Extract (`src/server/infrastructure/llama-extract.ts`, cost-effective tier, at most 2 pages / 16 credits a scan). Server env: `LLAMA_CLOUD_API_KEY`, `AI_SCANNING_ENABLED=true`; `AZURE_*` are no longer read. The superadmin Usage view shows the LlamaIndex credit balance. See docs/purchase-receipts.md.
+
+## Hosted scanner checkpoint: November 5, 2026 (Azure, historical)
 
 Hosted AI scanning is now enabled in Production and only the staging Preview branch after approved Azure network change to All networks (key authentication/server-only key retained, resource Free F0). Staging9rchm2BiW7zZkTkuRfJwfW2GbjvY and production2ddBTgBAMgSRTAgFTcQSuWBCwvRJ Ready at9ec7f48. Synthetic hosted scans passed extraction/review/save in both; staging additionally verified reopen, private PDF bytes and duplicate usage preservation. Both fixtures archived with counters/originals retained. Live read-only quota checks enforce10/user/day +100/environment/month; stage3→4/prod0→1 attempts. Production original redirect worked but browser download timed out, so do not claim its bytes verified. No scanner source changes or migrations. See docs/purchase-receipts.md; older hosted-AI-disabled checkpoints are historical.
 

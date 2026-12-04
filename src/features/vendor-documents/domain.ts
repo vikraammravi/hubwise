@@ -1,5 +1,3 @@
-import { recoverInvoiceTableItems, type InvoiceTable } from "./invoice-table";
-
 export type ReceiptItem = { description: string; quantity: number | null; unitPrice: number | null; amount: number | null };
 export type ReceiptDetails = {
   vendor: string; invoiceNumber: string; date: string; currency: string;
@@ -17,37 +15,48 @@ export function roundReceiptAmount(value: number): number {
 export function emptyReceipt(): ReceiptDetails {
   return { vendor: "", invoiceNumber: "", date: "", currency: "CAD", subtotal: null, tax: null, total: null, items: [] };
 }
-type AzureField = { content?: string; valueString?: string; valueDate?: string; valueNumber?: number; valueCurrency?: { amount?: number; currencyCode?: string }; valueArray?: AzureField[]; valueObject?: Record<string, AzureField>; confidence?: number };
-type AzureResult = { documents?: { fields?: Record<string, AzureField> }[]; pages?: unknown[]; tables?: InvoiceTable[] };
-export function extractReceipt(result: AzureResult): { details: ReceiptDetails; warnings: string[] } {
-  const documents = result.documents ?? [];
-  const fields = Object.assign({}, ...documents.map(document => document.fields ?? {}).reverse()) as Record<string, AzureField>;
-  const text = (field?: AzureField) => field?.valueString ?? field?.valueDate ?? field?.content ?? "";
-  const number = (field?: AzureField) => field?.valueCurrency?.amount ?? field?.valueNumber ?? null;
+/** Scanned values are untrusted: only well-formed fields are kept, everything else is left for staff. */
+const scannedText = (value: unknown, max = 300) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+function scannedAmount(value: unknown): number | null {
+  // Commas only as thousands separators: "1,234.50" is read, "12,50" (a decimal comma) is left for staff.
+  const text = typeof value === "string" ? value.trim() : "";
+  const number = text && /^-?(\d{1,3}(,\d{3})+|\d*)(\.\d+)?$/.test(text) && /\d/.test(text) ? Number(text.replace(/,/g, "")) : value;
+  return typeof number === "number" && Number.isFinite(number) && Math.abs(number) <= 10000000 ? roundReceiptAmount(number) : null;
+}
+function scannedDate(value: unknown) {
+  const date = scannedText(value);
+  return realDate(date) ? date : "";
+}
+/** Turns a LlamaIndex extraction (the fields in RECEIPT_SCHEMA) into receipt details for staff to check. */
+export function extractReceipt(result: unknown): { details: ReceiptDetails; warnings: string[] } {
+  const fields = (result && typeof result === "object" && !Array.isArray(result) ? result : {}) as Record<string, unknown>;
+  const currency = scannedText(fields.currency).toUpperCase();
+  const rawItems = Array.isArray(fields.items) ? fields.items.slice(0, 300) : [];
   const details: ReceiptDetails = {
-    vendor: text(fields.VendorName ?? fields.MerchantName), invoiceNumber: text(fields.InvoiceId),
-    date: text(fields.InvoiceDate ?? fields.TransactionDate),
-    currency: (fields.InvoiceTotal ?? fields.Total)?.valueCurrency?.currencyCode ?? "CAD",
-    subtotal: number(fields.SubTotal ?? fields.Subtotal), tax: number(fields.TotalTax ?? fields.Tax),
-    total: number(fields.InvoiceTotal ?? fields.Total),
-    items: documents.flatMap(document => document.fields?.Items?.valueArray ?? []).map(item => {
-      const row = item.valueObject ?? {};
-      return { description: text(row.Description ?? row.Name), quantity: number(row.Quantity), unitPrice: number(row.UnitPrice ?? row.Price), amount: number(row.Amount ?? row.TotalPrice) };
-    }),
+    vendor: scannedText(fields.vendor), invoiceNumber: scannedText(fields.invoiceNumber), date: scannedDate(fields.date),
+    currency: /^[A-Z]{3}$/.test(currency) ? currency : "CAD",
+    subtotal: scannedAmount(fields.subtotal), tax: scannedAmount(fields.tax), total: scannedAmount(fields.total),
+    items: rawItems.filter(item => item && typeof item === "object").map(item => {
+      const row = item as Record<string, unknown>;
+      return { description: scannedText(row.description, 1000), quantity: scannedAmount(row.quantity), unitPrice: scannedAmount(row.unitPrice), amount: scannedAmount(row.amount) };
+    }).filter(item => item.description || item.amount !== null),
   };
-  const recovered = documents.length === 1 && fields.InvoiceTotal && fields.VendorName ? recoverInvoiceTableItems(result.tables, details.subtotal) : null;
-  const usedTable = recovered !== null && recovered.length > details.items.length;
-  if (usedTable) details.items = recovered;
-  const warnings = Object.entries(fields).filter(([, f]) => f.confidence !== undefined && f.confidence < 0.85).map(([name]) => `Check ${name}: scan confidence is low.`);
-  if (usedTable) warnings.push("Items recovered from the invoice table. Check every item and amount against the original before saving.");
-  if (documents.length > 1) warnings.push("Multiple sections detected. Review all items and amounts against the original for duplicates, omissions, or conflicting totals.");
-  warnings.push("Free-tier trial: only the first two pages are scanned. Check the original for additional pages.");
+  const warnings: string[] = [];
+  if (fields.date && !details.date) warnings.push("Check the date: the scanned date could not be read.");
+  if (Array.isArray(fields.items) && fields.items.length > 300) warnings.push("Only the first 300 items were kept. Check the original for the rest.");
+  warnings.push("Only the first two pages are scanned. Check the original for additional pages.");
   return { details, warnings };
+}
+/** A YYYY-MM-DD date that exists on the calendar (Date.parse alone accepts 2026-02-30). */
+export function realDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 export function receiptWarnings(details: ReceiptDetails): string[] {
   const warnings: string[] = [];
   if (!details.vendor.trim()) warnings.push("Enter the vendor.");
-  if (!details.date || !/^\d{4}-\d{2}-\d{2}$/.test(details.date) || Number.isNaN(Date.parse(details.date))) warnings.push("Enter the invoice date.");
+  if (!realDate(details.date)) warnings.push("Enter the invoice date.");
   if (details.total === null) warnings.push("Enter the invoice total.");
   if (details.subtotal !== null && details.tax !== null && details.total !== null && Math.abs(details.subtotal + details.tax - details.total) > 0.02) warnings.push("Subtotal plus tax does not match the total. Check discounts, tips and other charges.");
   if (details.items.length && details.subtotal !== null) {

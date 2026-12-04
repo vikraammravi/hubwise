@@ -1,6 +1,16 @@
 # Purchases and receipts
 
-## Hosted scanner checkpoint — November 5, 2026
+## Scanner: LlamaIndex Extract (December 4, 2026)
+
+Azure Document Intelligence is removed. Its free credit ended and the subscription was disabled. Receipts are now read by LlamaIndex (LlamaCloud) Extract, `src/server/infrastructure/llama-extract.ts`: the server uploads the original (`POST /api/v1/beta/files`, purpose `extract`), starts a `cost_effective` extraction with `max_pages: 2` and a fixed JSON schema (`POST /api/v2/extract`), and stores the job address (`https://api.cloud.llamaindex.ai/api/v2/extract/ext-…`) in `operation_url`. Polling reads that job; `COMPLETED` stores the fields as a draft, `FAILED`/`CANCELLED` is an unreadable file. The key is sent only to that host, and a stored address of any other shape (including old Azure operations) is never contacted and is released as `not_configured`.
+
+Setup: server-only `LLAMA_CLOUD_API_KEY` (an `llx-` key) and `AI_SCANNING_ENABLED=true`, in `.env.local` and in Vercel. Missing or false disables scanning; uploads and manual entry still work. The old `AZURE_*` variables are no longer read.
+
+Cost: 8 credits a page (5 extraction + 3 parsing), so at most 16 credits a scan. The free plan gives 10,000 credits a month and does not allow pay-as-you-go, so scanning stops (reported as `limit_reached`) when they run out. A local test on six staging receipts read every vendor, date, invoice number and total correctly. One LlamaIndex account (and key) is shared by every environment that uses it, so its credits are shared too.
+
+Results carry no confidence scores. Every scanned value is checked (strings trimmed, amounts finite and bounded, dates `YYYY-MM-DD`, three-letter currency, at most 300 items) and anything malformed is left blank for staff. The Azure invoice-table recovery is removed.
+
+## Hosted scanner checkpoint — November 5, 2026 (Azure, historical)
 
 Hosted AI is now enabled for Production and the `staging` Preview branch. Other Preview branches have no enable flag and fail closed. This checkpoint supersedes the disabled-scanner release notes below.
 
@@ -13,20 +23,18 @@ Admins and branch managers can upload, scan, review and save. Admin records and 
 ## Setup
 
 1. Apply `supabase/migrations/202610300003_purchase_receipts.sql` once.
-2. Set server-only `AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT` and `AZURE_DOCUMENT_INTELLIGENCE_KEY` in `.env.local` and the Vercel environment. Never prefix these with `NEXT_PUBLIC_`.
-3. Set server-only `AZURE_DOCUMENT_SCANNING_ENABLED=true` only after quota migrations and the correct keys are configured. Missing/false disables AI calls (including result polling); uploads and manual entry still work.
-4. Confirm the Azure resource uses Free F0. The application cannot establish the resource's billing tier from its API key.
-5. Ensure the resource's endpoint/network configuration permits the application's server to connect. A 403 reporting a virtual network is an Azure configuration blocker, not an extraction failure.
+2. Set server-only `LLAMA_CLOUD_API_KEY` in `.env.local` and the Vercel environment. Never prefix it with `NEXT_PUBLIC_`.
+3. Set server-only `AI_SCANNING_ENABLED=true` only after quota migrations and the key are configured. Missing/false disables AI calls (including result polling); uploads and manual entry still work.
 
 One database table holds receipt details, file references, the current scan operation and usage counters. Original PDFs/photos are stored in the private `purchase-receipts` bucket. Only the authenticated, scope-checked API may upload files, edit receipt records, start scans or issue short-lived original-file links.
 
 ## Limits
 
 - PDF/JPG/PNG, maximum 4,000,000 bytes; MIME type and file signature checked.
-- At most the first two pages per scan, using Azure's 2024-11-30 prebuilt invoice or receipt API.
+- At most the first two pages per scan (LlamaIndex Extract, cost-effective tier, 16 credits at most).
 - Unlimited uploads and ten scan attempts per user per Toronto calendar day, 100 attempts per environment per UTC calendar month, minimum five seconds between submissions.
 - Failed/rescan attempts count conservatively. No automatic POST retries. Result polling does not start another scan.
-- Usage from Azure Studio or other applications sharing the resource is not visible to this application.
+- Other uses of the same LlamaIndex account use the same credits; the console shows the account balance.
 - Limits are reserved atomically in a service-role-only function. Client roles cannot change counters. Deletion archives the invoice using deleted_at, retains its original and scan counters, and hides it from active lists and original-file routes. Archived invoices cannot reserve new scans. Uploading the same file restores the existing record without resetting scan usage.
 - When scan-capped, manual review/entry still works. Uploads have no count limit; the 4 MB per-file limit remains. Failed storage reservations count; restoring the identical file does not reset allowances.
 
@@ -36,7 +44,7 @@ Receipt scans are editable drafts. Missing quantities and amounts stay blank; th
 
 Rescanning requires confirmation and replaces the form when finished. Saving requires vendor, date, total, valid structured fields and an explicit review confirmation. Duplicate original files open the existing record without scanning. Running scans cannot be saved over. The original remains accessible through a protected route that issues a 120-second Storage URL.
 
-The server submits scans and stores the operation reference; the client polls results every five seconds while open. Reopening a receipt resumes result collection. This first version has no scheduled worker: if the user never reopens a running receipt, the app will not collect its result automatically. Azure results can expire; such documents may need rescanning.
+The server submits scans and stores the operation reference; the client polls results every five seconds while open. Reopening a receipt resumes result collection. This first version has no scheduled worker: if the user never reopens a running receipt, the app will not collect its result automatically. Scanner results can expire; such documents may need rescanning.
 
 ## Verification
 

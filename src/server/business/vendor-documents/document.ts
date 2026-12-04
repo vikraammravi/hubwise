@@ -1,6 +1,6 @@
 import "server-only";
 import { businessWorkspacesEnabled } from "@/features/workspaces/context";
-import { azureConfig, readDocumentScan, requireScanningEnabled, ScanError, startDocumentScan } from "@/server/infrastructure/azure-document-intelligence";
+import { readDocumentScan, requireScanningEnabled, ScanError, scannerConfig, startDocumentScan, type ScanResult } from "@/server/infrastructure/llama-extract";
 import { finishScan, scanErrorResponse } from "@/server/business/vendor-documents/scan-outcome";
 import { receiptAccess, receiptError, receiptSelection, receiptScope } from "@/server/business/vendor-documents/access";
 import { expenseCategories, extractReceipt, receiptWarnings, validReceiptDetails } from "@/features/vendor-documents/domain";
@@ -19,7 +19,7 @@ async function readScanTwice(operationUrl: string) {
     return readDocumentScan(operationUrl);
   }
 }
-/** Only the fields staff need: never file paths, Azure operations or counters. */
+/** Only the fields staff need: never file paths, scanner jobs or counters. */
 function receiptResponse(row: Record<string, unknown>) {
   const receipt = Object.fromEntries(receiptSelection.split(",").map(field => [field, row[field]]));
   return Response.json({ receipt }, { headers: { "Cache-Control": "no-store" } });
@@ -40,10 +40,10 @@ export async function GET(request: Request, context: Context) {
     if (row.scan_status === "RUNNING" && row.operation_url) {
       const attempt = { db, businessId, locationId, id, startedAt: row.scan_started_at };
       const age = Date.now() - new Date(row.scan_started_at).getTime();
-      let result: Awaited<ReturnType<typeof readDocumentScan>>;
+      let result: ScanResult;
       try { result = await (age > REFUSED_GRACE ? readScanTwice : readDocumentScan)(row.operation_url); }
       catch (error) {
-        // Azure is not answering for this scan. Once it is old enough and two checks in a row failed, release
+        // The scanner is not answering for this scan. Once it is old enough and two checks in a row failed, release
         // it, so the receipt never stays "Scanning" (and locked) for good; until then keep waiting.
         const refused = error instanceof ScanError && (error.reason === "key_rejected" || error.reason === "access_blocked" || error.reason === "not_configured");
         if (age > UNANSWERED_GRACE || (refused && age > REFUSED_GRACE)) {
@@ -53,7 +53,7 @@ export async function GET(request: Request, context: Context) {
       }
       let update: Record<string, unknown> | null = null;
       if (result.status === "succeeded") {
-        const extracted = extractReceipt(result.analyzeResult ?? {});
+        const extracted = extractReceipt(result.result);
         update = { details: extracted.details, warnings: extracted.warnings, scan_status: "SUCCEEDED", status: "DRAFT", operation_url: null, updated_at: new Date().toISOString() };
       } else if (result.status === "failed" || age > 3600000) {
         if (await finishScan({ ...attempt, reason: result.status === "failed" ? "file_rejected" : "service_error" })) row.scan_status = "FAILED";
@@ -88,20 +88,20 @@ export async function POST(request: Request, context: Context) {
     // Pin this attempt by its start time, so a late failure can never close someone's newer attempt.
     const { data: reserved } = await receiptScope(db.from("purchase_receipts").select("scan_started_at"), locationId, businessId).eq("id", id).maybeSingle();
     const startedAt: string | null = reserved?.scan_started_at ?? null;
-    let sentToAzure = false;
+    let sentToScanner = false;
     failScan = async error => {
-      // The allowance is given back only when this attempt certainly used nothing at Azure (and within the
+      // The allowance is given back only when this attempt certainly used no scanner credits (and within the
       // database's daily cap).
-      const refund = !sentToAzure || (error instanceof ScanError && error.usedNothing);
+      const refund = !sentToScanner || (error instanceof ScanError && error.usedNothing);
       const closed = await finishScan({ db, businessId, locationId, id, startedAt, reason: error instanceof ScanError ? error.reason : "interrupted", refundUser: refund ? user.id : null });
       return { refunded: closed === "refunded" };
     };
     // After reserving, so a broken setting is recorded as an attempt and reaches the console.
-    const { endpoint, key } = azureConfig();
+    const { key } = scannerConfig();
     const { data: file, error: downloadError } = await db.storage.from("purchase-receipts").download(row.file_path);
     if (downloadError || !file) throw new Error("Unable to read original receipt.");
-    sentToAzure = true;
-    const location = await startDocumentScan(endpoint, key, row.model, file);
+    sentToScanner = true;
+    const location = await startDocumentScan(key, file, row.model === "prebuilt-receipt" ? "receipt" : "invoice");
     // Only this attempt, and only while it is still running, may track this operation.
     let tracking = receiptScope(db.from("purchase_receipts").update({ operation_url: location }), locationId, businessId).eq("id", id).eq("scan_status", "RUNNING");
     if (startedAt) tracking = tracking.eq("scan_started_at", startedAt);

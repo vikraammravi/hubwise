@@ -80,7 +80,7 @@ it("shows charges, the price and each branch's use on the business page", async 
   expect(panel).toHaveTextContent("Latest failure");
   // AI scanning appears in one place only.
   expect(screen.getAllByRole("meter")).toHaveLength(1);
-  expect(panel).toHaveTextContent("Azure cost, at mostCA$0.26");
+  expect(panel).toHaveTextContent("LlamaIndex credits, at most144");
   // Scanning can still be switched off when charges cannot be loaded; the price is left alone.
   rerender(<BusinessDetail {...props} report={{ data: { ...data, billing: null }, loading: false, error: null, refresh: vi.fn() }} />);
   expect(screen.getByText("Charges could not be loaded right now.")).toBeInTheDocument();

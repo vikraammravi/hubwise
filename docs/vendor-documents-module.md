@@ -10,7 +10,7 @@ Phase 1 of the SaaS modularization plan. No database migrations or permission ch
 - `src/server/modules/vendor-documents/access.ts`: authenticated role/location checks, scope filters, safe response fields and error mapping.
 - `src/server/modules/vendor-documents/collection.ts`: list/upload orchestration, duplicate restoration, database reservation and file persistence.
 - `src/server/modules/vendor-documents/document.ts`: review, original-file access, scan reservation/polling and soft deletion.
-- `src/server/infrastructure/azure-document-intelligence.ts`: scanner configuration, authenticated HTTP calls, timeouts, redirect restrictions and operation URL validation.
+- `src/server/infrastructure/llama-extract.ts`: LlamaIndex Extract scanner configuration, authenticated HTTP calls, timeouts, redirect restrictions, job URL validation and the account credit balance.
 
 Role pages compose the shared frontend feature. Both `/api/receipts` and the existing `/api/admin/receipts` endpoint families delegate to the same server handlers. Neither endpoint family imports the other. API handlers retain their Node.js runtime declarations.
 

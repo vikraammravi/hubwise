@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { platformBusinesses } from "@tests/mocks/platform";
 import { parseBusinessUsage } from "../usage-model";
-import { parseBilling } from "../billing-model";
+import { parseBilling, parseScannerCredits } from "../billing-model";
 import { parseScanReport } from "../scan-health";
 import { UsageView, type UsageReport } from "./UsageView";
 
@@ -63,10 +63,10 @@ it("shows an outage banner and failed scans per business", () => {
   });
   render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
   const alert = screen.getByRole("alert");
-  expect(alert).toHaveTextContent("AI scanning is down: Azure rejected the key");
+  expect(alert).toHaveTextContent("AI scanning is down: LlamaIndex rejected the key");
   expect(alert).toHaveTextContent("3 failed attempts in a row");
   expect(alert).toHaveTextContent("Last successful scan: yesterday");
-  expect(alert).toHaveTextContent("subscription is active");
+  expect(alert).toHaveTextContent("LlamaIndex key is still active");
   expect(within(screen.getByRole("region", { name: "By business" })).getAllByRole("row")[1]).toHaveTextContent("3 failed");
 });
 
@@ -74,4 +74,24 @@ it("says so when scan failures could not be loaded instead of looking healthy", 
   render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
   expect(screen.getByText(/Scan failures could not be loaded/)).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("shows the LlamaIndex credits left against what businesses are allowed to scan", () => {
+  const credits = parseScannerCredits({ granted: 10000, remaining: 9944, resetsAt: "2027-01-04T16:00:00Z", plan: "free_v2" });
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  const panel = screen.getByRole("region", { name: "AI scanner credits (LlamaIndex)" });
+  expect(panel).toHaveTextContent("Credits left9,944of 10,000 this period");
+  expect(panel).toHaveTextContent("Scans left, at least621");
+  expect(panel).toHaveTextContent("Credits resetJan 4");
+  expect(within(panel).getByRole("meter", { name: "LlamaIndex credits left" })).toHaveAttribute("aria-valuenow", "9944");
+  expect(panel).not.toHaveTextContent("more credits than the plan");
+});
+
+it("warns when business allowances exceed the monthly credits, and says when credits could not be loaded", () => {
+  const credits = parseScannerCredits({ granted: 100, remaining: 100, resetsAt: null, plan: "" });
+  const { unmount } = render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  expect(screen.getByRole("region", { name: "AI scanner credits (LlamaIndex)" })).toHaveTextContent("more credits than the plan gives each month");
+  unmount();
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits: null, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  expect(screen.getByText(/Credits could not be loaded right now/)).toBeInTheDocument();
 });

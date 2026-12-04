@@ -49,7 +49,7 @@ function AiScanForm({ target, onClose, onSaved }: { target: AiScanTarget; onClos
       <Label htmlFor="ai-scan-price">Price per scan (CA$)</Label>
       <Input id="ai-scan-price" inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} disabled={busy} aria-describedby="ai-scan-price-help" className="w-32" />
       <p id="ai-scan-price-help" className="text-xs text-muted-foreground">
-        What this business is charged for each successful scan. Applies to new scans only. The default, 0.03, is what Azure charges at most for a scan. Enter 0 to not charge.
+        What this business is charged for each successful scan. Applies to new scans only. The default, 0.03, is about what LlamaIndex charges for a two-page scan once the free monthly credits are used up. Enter 0 to not charge.
       </p>
     </div>}
     <div className="flex justify-end gap-2">

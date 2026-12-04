@@ -14,7 +14,7 @@ Business and platform use separate configured deployments of the same Next.js ap
 | Billing | features/billing | server/business/billing and existing invoice functions |
 | Users | features/users | server/business/users and existing profile access guards |
 | Dashboards | features/dashboard | Existing bounded dashboard summary functions |
-| Vendor documents | features/vendor-documents | server/business/vendor-documents and server/infrastructure/Azure |
+| Vendor documents | features/vendor-documents | server/business/vendor-documents and server/infrastructure/llama-extract |
 | Platform | features/platform | server/platform, explicit platform permission and registry functions |
 
 `components/ui` and `components/shared` own reusable visual building blocks. Role shells stay in `components/admin`, `components/branch` and `components/employee`. Shared authentication/session loading, database clients/types, formatting, dates, pagination, request cancellation and navigation guards stay in `lib`.

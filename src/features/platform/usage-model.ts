@@ -10,7 +10,7 @@ export const SETUP_LABELS: Record<SetupStep, string> = {
   admin_signed_in: "Admin signed in", branch_added: "Branch added", catalog_added: "Catalogue added", first_order: "First order", first_invoice: "First invoice",
 };
 export const AI_SCAN_MAX_MONTHLY = 10000;
-/** Matches the platform ceiling in reserve_receipt_scan_for_business: the hard cap on what Azure can cost. */
+/** Matches the platform ceiling in reserve_receipt_scan_for_business: the hard cap on scanner credits an environment can use. */
 export const PLATFORM_SCAN_CEILING = 1000;
 
 export type FeatureUsage = { recent: number; total: number; lastAt: string | null };

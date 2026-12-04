@@ -5,7 +5,7 @@ import { Banner } from "@/components/shared/Banner";
 import { LoadingState } from "@/components/shared/Spinner";
 import type { PlatformBusiness } from "../data";
 import { businessHealth } from "../health";
-import { currentMonth, formatCents, type BusinessBilling } from "../billing-model";
+import { SCAN_CREDITS_PER_PAGE, SCAN_MAX_CREDITS, currentMonth, formatCents, type BusinessBilling, type ScannerCredits } from "../billing-model";
 import { SCAN_REASON_LABELS, type ScanReport } from "../scan-health";
 import { PLATFORM_SCAN_CEILING, SETUP_STEPS, lastSeen, setupProgress, type BusinessUsage } from "../usage-model";
 import { StatusPill } from "./BusinessCard";
@@ -14,7 +14,7 @@ import { ScanIssueBanner } from "./ScanIssueBanner";
 import { MonthlyBars } from "./MonthlyBars";
 import { BusinessName, Panel, StatTile } from "./ConsoleUi";
 
-export type UsageReport = { data: { usage: BusinessUsage[]; scans?: ScanReport | null; billing?: BusinessBilling[] | null; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
+export type UsageReport = { data: { usage: BusinessUsage[]; scans?: ScanReport | null; billing?: BusinessBilling[] | null; credits?: ScannerCredits | null; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
 
 /**
  * Platform-wide usage: totals, the AI scan trend and one compact row per business. Each business's
@@ -34,6 +34,7 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
     for (const { usage } of rows) for (const entry of usage.aiScan.months) months.set(entry.month, (months.get(entry.month) ?? 0) + entry.count);
     return {
       scans: rows.reduce((sum, { usage }) => sum + usage.aiScan.thisMonth, 0),
+      allocated: rows.reduce((sum, { usage }) => sum + (usage.aiScan.enabled ? usage.aiScan.monthlyLimit : 0), 0),
       chargeCents: rows.reduce((sum, { billing }) => sum + (currentMonth(billing)?.chargeCents ?? 0), 0),
       active7d: rows.reduce((sum, { usage }) => sum + usage.people.active7d, 0),
       activeBusinesses: rows.filter(({ usage }) => usage.lastActivityAt && now - Date.parse(usage.lastActivityAt) < 30 * 86400000).length,
@@ -54,6 +55,8 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
       <StatTile label="Active businesses" value={`${totals.activeBusinesses}/${rows.length}`} hint="Activity in the last 30 days" />
       <StatTile label="Fully set up" value={`${totals.setUp}/${rows.length}`} hint="All 5 setup steps done" />
     </section>
+
+    <ScannerCreditsPanel credits={report.data?.credits ?? null} allocated={totals.allocated} />
 
     <Panel title="AI scans across the platform" description={`Last 6 months · ceiling ${PLATFORM_SCAN_CEILING} a month`}>
       <div className="p-4 sm:p-5"><MonthlyBars label="AI scans per month across all businesses" months={totals.months} height={140} /></div>
@@ -93,4 +96,25 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
       </table> : <p className="px-6 py-10 text-center text-sm text-muted-foreground">No businesses registered yet.</p>}
     </Panel>
   </div>;
+}
+
+const number = (value: number) => value.toLocaleString("en-CA");
+/** The LlamaIndex account's credits against what businesses are allowed to scan each month. */
+function ScannerCreditsPanel({ credits, allocated }: { credits: ScannerCredits | null; allocated: number }) {
+  const allocatedCredits = allocated * SCAN_MAX_CREDITS;
+  const over = credits !== null && allocatedCredits > credits.granted;
+  return <Panel title="AI scanner credits (LlamaIndex)" description={`Shared by every environment using this LlamaIndex account. A scan reads up to 2 pages at ${SCAN_CREDITS_PER_PAGE} credits a page.`}>
+    {credits ? <div className="space-y-3 p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile label="Credits left" value={number(credits.remaining)} hint={`of ${number(credits.granted)} this period`} />
+        <StatTile label="Scans left, at least" value={number(Math.floor(credits.remaining / SCAN_MAX_CREDITS))} hint={`About ${number(Math.floor(credits.remaining / SCAN_CREDITS_PER_PAGE))} one-page scans`} />
+        <StatTile label="Credits reset" value={credits.resetsAt ? new Date(credits.resetsAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" }) : "—"} hint={credits.plan === "free_v2" ? "Free plan" : credits.plan || "Plan unknown"} />
+        <StatTile label="Allowed to businesses" value={`${number(allocated)} scans`} hint={`Up to ${number(allocatedCredits)} credits a month`} />
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label="LlamaIndex credits left" aria-valuemin={0} aria-valuemax={credits.granted} aria-valuenow={Math.min(credits.remaining, credits.granted)}>
+        <div className="h-full rounded-full bg-primary" style={{ width: `${credits.granted ? Math.min(100, credits.remaining / credits.granted * 100) : 0}%` }} />
+      </div>
+      {over && <p className="text-xs font-medium text-amber-700">Business allowances add up to more credits than the plan gives each month. Scans stop when the credits run out.</p>}
+    </div> : <p className="px-5 py-6 text-sm text-muted-foreground">Credits could not be loaded right now. Check the balance in the LlamaIndex dashboard.</p>}
+  </Panel>;
 }

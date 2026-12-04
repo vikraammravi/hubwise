@@ -2,8 +2,8 @@
 export const SCAN_REASONS = ["not_configured", "key_rejected", "access_blocked", "limit_reached", "service_error", "file_rejected", "interrupted", "unknown"] as const;
 export type ScanReason = typeof SCAN_REASONS[number];
 export const SCAN_REASON_LABELS: Record<ScanReason, string> = {
-  not_configured: "scanner settings are missing or wrong", key_rejected: "Azure rejected the key", access_blocked: "Azure blocked access", limit_reached: "Azure limit reached",
-  service_error: "Azure did not respond", file_rejected: "unreadable file", interrupted: "interrupted", unknown: "reason not recorded",
+  not_configured: "scanner settings are missing or wrong", key_rejected: "LlamaIndex rejected the key", access_blocked: "LlamaIndex blocked access", limit_reached: "LlamaIndex credits or rate limit reached",
+  service_error: "LlamaIndex did not respond", file_rejected: "unreadable file", interrupted: "interrupted", unknown: "reason not recorded",
 };
 
 /** Matches the number of recent attempts in platform_scan_report. */
@@ -40,17 +40,17 @@ export function parseScanReport(value: unknown): ScanReport | null {
 
 export type ScanIssue = { level: "down" | "degraded"; title: string; advice: string; failures: number; atLeast: boolean; since: string; lastFailureAt: string };
 const ADVICE: Partial<Record<ScanReason, string>> = {
-  not_configured: "Check the Azure address and key in Vercel, then redeploy.",
-  key_rejected: "Check that the Azure subscription is active, then the key in Vercel.",
-  access_blocked: "Check the scanner's network and firewall settings in Azure.",
-  limit_reached: "The Azure limit may be used up or too many scans ran at once.",
-  service_error: "Azure may be having an outage. Try again later.",
+  not_configured: "Check LLAMA_CLOUD_API_KEY and AI_SCANNING_ENABLED in Vercel, then redeploy.",
+  key_rejected: "Check that the LlamaIndex key is still active, then the key in Vercel.",
+  access_blocked: "Check the LlamaIndex account and project access.",
+  limit_reached: "The LlamaIndex credits may be used up or too many scans ran at once.",
+  service_error: "LlamaIndex may be having an outage. Try again later.",
 };
 
 /**
  * Whether the scanner itself is in trouble, from the newest attempts across every business. A working
- * scan, or a file Azure read and rejected, ends the streak; interrupted and unrecorded attempts are
- * skipped. Two refusals (settings, key or access) in a row mean it is down; three Azure problems of any kind,
+ * scan, or a file the scanner read and rejected, ends the streak; interrupted and unrecorded attempts are
+ * skipped. Two refusals (settings, key or access) in a row mean it is down; three scanner problems of any kind,
  * degraded. One unreadable photo never raises an alarm.
  */
 export function platformScanIssue(report: ScanReport | null): ScanIssue | null {

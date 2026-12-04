@@ -2,7 +2,8 @@ import "server-only";
 import { hasSameOrigin } from "@/lib/request-origin";
 import { validBusinessId } from "@/features/workspaces/context";
 import { AI_SCAN_MAX_MONTHLY, parseBusinessUsage } from "@/features/platform/usage-model";
-import { parseBilling, validScanPrice } from "@/features/platform/billing-model";
+import { parseBilling, parseScannerCredits, validScanPrice } from "@/features/platform/billing-model";
+import { getScannerCredits } from "@/server/infrastructure/llama-extract";
 import { parseActivity } from "@/features/platform/activity";
 import { parseScanReport } from "@/features/platform/scan-health";
 import { PlatformAccessError, platformSession } from "./access";
@@ -13,17 +14,17 @@ function failure(error: unknown, fallback: string) {
   return Response.json({ error: known ? error.message : fallback }, { status: known ? error.status : 503, headers });
 }
 
-/** Usage per business (counts, dates and AI scan charges) for the console. */
+/** Usage per business (counts, dates and AI scan charges) and the scanner's credit balance for the console. */
 export async function getBusinessUsage() {
   try {
     const session = await platformSession();
-    const [result, scans, billing] = await Promise.all([session.rpc("platform_business_usage"), session.rpc("platform_scan_report"), session.rpc("platform_ai_billing")]);
+    const [result, scans, billing, credits] = await Promise.all([session.rpc("platform_business_usage"), session.rpc("platform_scan_report"), session.rpc("platform_ai_billing"), getScannerCredits()]);
     if (result.error) {
       if (result.error.code === "42501") throw new PlatformAccessError("Platform access is required.", 403);
       throw new PlatformAccessError("Usage is not available yet. Apply the usage migration first.", 503);
     }
-    // Scan outcomes and charges are optional: usage still loads if they cannot be read, and the console says so.
-    return Response.json({ usage: parseBusinessUsage(result.data), scans: scans.error ? null : parseScanReport(scans.data), billing: billing.error ? null : parseBilling(billing.data), generatedAt: new Date().toISOString() }, { headers });
+    // Scan outcomes, charges and credits are optional: usage still loads if they cannot be read, and the console says so.
+    return Response.json({ usage: parseBusinessUsage(result.data), scans: scans.error ? null : parseScanReport(scans.data), billing: billing.error ? null : parseBilling(billing.data), credits: parseScannerCredits(credits), generatedAt: new Date().toISOString() }, { headers });
   } catch (error) { return failure(error, "Unable to load usage. Please try again."); }
 }
 

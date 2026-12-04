@@ -10,7 +10,7 @@ src/server/
     billing/                      invoice loading and PDF generation
     vendor-documents/             receipts, files and scan orchestration
   platform/                       platform permission and business registry operations
-  infrastructure/                 Azure provider integration
+  infrastructure/                 LlamaIndex scanner integration
 ```
 
 Each business feature has an `endpoints.ts` API entrypoint. Thin Next.js routes import only the relevant feature's guarded endpoints. Receipt legacy aliases and current URLs reuse the same entrypoints. Customer account dispatch keeps existing behavior while workspace mode is off and uses membership-aware operations only when that flag is enabled.
