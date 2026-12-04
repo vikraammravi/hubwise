@@ -119,32 +119,43 @@ it("does not expose nested Operations pages, API routes, or non-navigation actio
     expect(response.headers.get("location")).toBeNull();
   }
 });
-it("uses /superadmin as the operations entry and keeps a bare login unavailable", async () => {
+it("uses /superadmin as the operations entry and /hubwise as its sign-in", async () => {
   vi.stubEnv("APP_SURFACE", "platform");
   vi.stubEnv("PLATFORM_CONSOLE_ENABLED", "true");
   vi.stubEnv("OPERATIONS_APP_ORIGIN", "https://operations.test");
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   expect((await proxy(new NextRequest("https://app.test/"))).headers.get("location")).toBe("https://app.test/superadmin");
-  expect((await proxy(new NextRequest("https://app.test/login"))).status).toBe(404);
-  const redirect = await proxy(new NextRequest("https://app.test/superadmin"));
-  expect(redirect.headers.get("location")).toBe("https://app.test/login?next=%2Fsuperadmin");
+  for (const path of ["/hubwise", "/hubwise/forgot-password", "/hubwise/set-password?flow=reset", "/hubwise?reset=1"]) {
+    const response = await proxy(new NextRequest(`https://app.test${path}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+  }
+  expect((await proxy(new NextRequest("https://app.test/superadmin"))).headers.get("location")).toBe("https://app.test/hubwise");
 });
-it("preserves the reset notice when it opens the operations sign-in", async () => {
+it("moves older console addresses to /hubwise, keeping notices", async () => {
   vi.stubEnv("APP_SURFACE", "platform");
-  const response = await proxy(new NextRequest("https://app.test/login?reset=1"));
-  const location = new URL(response.headers.get("location")!);
-  expect(location.pathname).toBe("/login");
-  expect(location.searchParams.get("next")).toBe("/superadmin");
-  expect(location.searchParams.get("reset")).toBe("1");
+  vi.stubEnv("PLATFORM_CONSOLE_ENABLED", "true");
+  db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  const moves: [string, string][] = [
+    ["/login", "/hubwise"],
+    ["/login?next=/superadmin", "/hubwise"],
+    ["/login?next=/superadmin&reset=1", "/hubwise?reset=1"],
+    ["/login?next=/admin", "/hubwise"],
+    ["/forgot-password?next=/superadmin&error=invalid_link", "/hubwise/forgot-password?error=invalid_link"],
+    ["/forgot-password", "/hubwise/forgot-password"],
+    ["/set-password?flow=reset", "/hubwise/set-password?flow=reset"],
+  ];
+  for (const [from, to] of moves) expect((await proxy(new NextRequest(`https://app.test${from}`))).headers.get("location")).toBe(`https://app.test${to}`);
 });
-it.each(["", "?error=invalid_link", "?next=/test-business"])("keeps operations password recovery attached to /superadmin for %s", async query => {
+it("never sends a signed-in business user from the console sign-in to business pages", async () => {
   vi.stubEnv("APP_SURFACE", "platform");
-  const response = await proxy(new NextRequest(`https://app.test/forgot-password${query}`));
-  const location = new URL(response.headers.get("location")!);
-  expect(location.pathname).toBe("/forgot-password");
-  expect(location.searchParams.get("next")).toBe("/superadmin");
-  expect(location.searchParams.get("error")).toBe(new URLSearchParams(query).get("error"));
-  expect((await proxy(new NextRequest(location))).headers.get("location")).toBeNull();
+  vi.stubEnv("PLATFORM_CONSOLE_ENABLED", "true");
+  db.rpc.mockImplementation((name: string) => queryResult(name === "platform_is_administrator" ? false : businessWorkspace));
+  const response = await proxy(new NextRequest("https://app.test/hubwise"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("location")).toBeNull();
+  db.rpc.mockImplementation((name: string) => queryResult(name === "platform_is_administrator" ? true : businessWorkspace));
+  expect((await proxy(new NextRequest("https://app.test/hubwise"))).headers.get("location")).toBe("https://app.test/superadmin");
 });
 it("keeps bare login unavailable on the business app and protects against external continuations", async () => {
   vi.stubEnv("APP_SURFACE", "business");
@@ -155,18 +166,18 @@ it("keeps bare login unavailable on the business app and protects against extern
   }
   expect(db.auth.getUser).not.toHaveBeenCalled();
 });
-it.each([
-  ["/", ""],
-  ["/login", ""],
-  ["/login?reset=1", "?reset=1"],
-  ["/login?activated=1", "?activated=1"],
-])("keeps the legacy Ahaa entry reachable at %s", async (path, search) => {
+it("opens the legacy Ahaa entry at the root, but never at a bare /login", async () => {
   vi.stubEnv("APP_SURFACE", "business");
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
-  const response = await proxy(new NextRequest(`https://app.test${path}`));
+  const response = await proxy(new NextRequest("https://app.test/"));
   expect(response.status).toBe(307);
-  expect(response.headers.get("location")).toBe(`https://app.test/aaha${search}`);
+  expect(response.headers.get("location")).toBe("https://app.test/aaha");
   expect(response.headers.get("cache-control")).toContain("no-store");
+  for (const path of ["/login", "/login?reset=1", "/login?activated=1"]) {
+    const login = await proxy(new NextRequest(`https://app.test${path}`));
+    expect(login.status).toBe(404);
+    expect(login.headers.get("location")).toBeNull();
+  }
   expect(db.auth.getUser).not.toHaveBeenCalled();
 });
 it("opens Ahaa by default only on its own domain, never on the shared Hubwise address", async () => {
@@ -175,7 +186,7 @@ it("opens Ahaa by default only on its own domain, never on the shared Hubwise ad
   vi.stubEnv("BUSINESS_DEFAULT_HOSTS", "www.aahastore.com, aahastore.com");
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   expect((await proxy(new NextRequest("https://WWW.aahastore.com/"))).headers.get("location")).toBe("https://www.aahastore.com/aaha");
-  expect((await proxy(new NextRequest("https://aahastore.com/login"))).headers.get("location")).toBe("https://aahastore.com/aaha");
+  expect((await proxy(new NextRequest("https://aahastore.com/login"))).status).toBe(404);
   expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/"))).headers.get("location")).toBeNull();
   expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/login"))).status).toBe(404);
   const business = await proxy(new NextRequest("https://hubwise-app.vercel.app/test-business"));
@@ -204,10 +215,55 @@ it("leaves explicit login and recovery destinations in charge on the Ahaa deploy
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   const contextual = await proxy(new NextRequest("https://app.test/login?next=/other-business&reset=1"));
   expect(contextual.headers.get("location")).toBe("https://app.test/other-business?reset=1");
-  for (const path of ["/login?next=/branch/home", "/forgot-password?next=/other-business"]) {
-    const response = await proxy(new NextRequest(`https://app.test${path}`));
+  const response = await proxy(new NextRequest("https://app.test/login?next=/branch/home"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("location")).toBeNull();
+  // Recovery opened from a business moves under that business's address.
+  expect((await proxy(new NextRequest("https://app.test/forgot-password?next=/other-business"))).headers.get("location")).toBe("https://app.test/other-business/forgot-password");
+});
+it("moves shared sign-in help pages under the business address when the business is known", async () => {
+  vi.stubEnv("APP_SURFACE", "business");
+  vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
+  vi.stubEnv("BUSINESS_DEFAULT_HOSTS", "www.aahastore.com");
+  db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  const moves: [string, string | null][] = [
+    ["https://www.aahastore.com/forgot-password?error=invalid_link", "https://www.aahastore.com/aaha/forgot-password?error=invalid_link"],
+    ["https://www.aahastore.com/set-password?flow=reset", "https://www.aahastore.com/aaha/set-password?flow=reset"],
+    ["https://hubwise-app.vercel.app/forgot-password?next=/test-business", "https://hubwise-app.vercel.app/test-business/forgot-password"],
+    ["https://hubwise-app.vercel.app/forgot-password", null],
+    ["https://hubwise-app.vercel.app/set-password?flow=reset", null],
+  ];
+  for (const [from, to] of moves) {
+    const response = await proxy(new NextRequest(from));
+    expect(response.headers.get("location")).toBe(to);
+    if (to) expect(response.headers.get("cache-control")).toContain("no-store");
+  }
+  for (const path of ["/test-business/forgot-password", "/test-business/set-password", "/test-business/invite"]) {
+    const response = await proxy(new NextRequest(`https://hubwise-app.vercel.app${path}`));
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
+  }
+  const invite = await proxy(new NextRequest("https://hubwise-app.vercel.app/test-business/invite"));
+  expect(invite.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(invite.headers.get("cache-control")).toContain("no-store");
+});
+it("keeps the console's sign-in pages off the business app", async () => {
+  vi.stubEnv("APP_SURFACE", "business");
+  for (const path of ["/hubwise", "/hubwise/forgot-password", "/hubwise/set-password"]) expect((await proxy(new NextRequest(`https://app.test${path}`))).status).toBe(404);
+});
+it("keeps a reset's set-password page on the host the email link opened, then forwards the sign-in", async () => {
+  vi.stubEnv("APP_SURFACE", "business");
+  vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
+  vi.stubEnv("BUSINESS_DEFAULT_HOSTS", "www.aahastore.com");
+  db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/aaha/set-password?flow=reset"))).headers.get("location")).toBeNull();
+  expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/aaha?reset=1"))).headers.get("location")).toBe("https://www.aahastore.com/aaha?reset=1");
+  expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/aaha/forgot-password"))).headers.get("location")).toBe("https://www.aahastore.com/aaha/forgot-password");
+});
+it("keeps business sign-in help pages off the console", async () => {
+  vi.stubEnv("APP_SURFACE", "platform");
+  for (const path of ["/test-business/forgot-password", "/test-business/set-password", "/test-business/invite"]) {
+    expect((await proxy(new NextRequest(`https://app.test${path}`))).status).toBe(404);
   }
 });
 it("keeps Operations separate even if a default business is configured", async () => {
@@ -215,7 +271,10 @@ it("keeps Operations separate even if a default business is configured", async (
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
   const entry = await proxy(new NextRequest("https://app.test/"));
   expect(entry.headers.get("location")).toBe("https://app.test/superadmin");
-  expect((await proxy(new NextRequest("https://app.test/login"))).status).toBe(404);
+  db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  const login = await proxy(new NextRequest("https://app.test/hubwise"));
+  expect(login.status).toBe(200);
+  expect(login.headers.get("location")).toBeNull();
 });
 it.each(["", "login", "https://foreign.test"])("ignores an unset or invalid default business %s", async slug => {
   vi.stubEnv("APP_SURFACE", "business");
@@ -258,11 +317,9 @@ it("allows signed-out users to continue to protected pages or recover without a 
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   const protectedPage = await proxy(new NextRequest("https://app.test/branch/inventory", { headers: { cookie: "ahaa_business=invalid" } }));
   expect(protectedPage.headers.get("location")).toBe("https://app.test/login?next=%2Fbranch%2Finventory");
-  for (const path of ["/login?next=/branch/inventory", "/login?reset=1"]) {
-    const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: "ahaa_business=invalid" } }));
-    expect(response.status).toBe(200);
-    expect(response.headers.get("location")).toBeNull();
-  }
+  const response = await proxy(new NextRequest("https://app.test/login?next=/branch/inventory", { headers: { cookie: "ahaa_business=invalid" } }));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("location")).toBeNull();
 });
 it("does not expose business entry on the platform deployment", async () => {
   vi.stubEnv("APP_SURFACE", "platform");

@@ -21,13 +21,7 @@ test("admin deletion removes the auth account and does not report success on fai
   const api=deletion();assert.equal((await api.run()).status,200);assert.deepEqual(api.removed,[targetId]);
   assert.equal((await deletion("CENTRAL_ADMIN",true,true).run()).status,400);
 });
-test("recovery exchanges valid links and rejects invalid links without open redirects",async()=>{
-  const calls=[];
-  const api=load("src/app/auth/confirm/route.ts",name=>name==="next/server"?{NextResponse:{redirect:url=>new Response(null,{status:307,headers:{location:url.toString()}})}}:{createSupabaseServer:async()=>({auth:{verifyOtp:async args=>{calls.push(args);return {error:null};},exchangeCodeForSession:async code=>({error:code==="expired"?new Error("expired"):null})}})});
-  const result=await api.GET(new Request("https://app.example/auth/confirm?token_hash=hash&type=recovery&next=https://other.invalid"));
-  assert.equal(result.headers.get("location"),"https://app.example/set-password?flow=reset");assert.equal(calls[0].type,"recovery");assert.equal(result.headers.get("Cache-Control"),"no-store");
-  for(const query of ["","?code=expired","?token_hash=hash&type=signup"]){const rejected=await api.GET(new Request(`https://app.example/auth/confirm${query}`));assert.equal(rejected.headers.get("location"),"https://app.example/forgot-password?error=invalid_link");}
-});
+// Recovery link handling (/auth/confirm) is tested in src/app/auth/confirm/route.test.ts.
 test("new password checks enforce length and matching confirmation",()=>{
   const api=load("src/lib/passwords.ts",()=>{});
   assert.throws(()=>api.validateNewPassword("short","short"));

@@ -9,6 +9,7 @@ import { parseBusinessRolePath } from "@/features/workspaces/business-routes";
 import { businessEntryPath } from "@/features/workspaces/business-address";
 import { saveBusinessSelection } from "@/features/workspaces/selection";
 import { setDisplayedBusiness } from "@/features/workspaces/fetch";
+import { PLATFORM_SIGN_IN } from "@/features/platform/brand";
 
 type Variant = "row" | "icon" | "compact";
 
@@ -22,7 +23,7 @@ export function useSignOut(returnTo?: string) {
     const scopedPath = workspaceMode && pathname ? parseBusinessRolePath(pathname) : null;
     // Every role returns to the business's one sign-in address (e.g. /aaha).
     const signIn = (scopedPath && businessEntryPath(scopedPath.slug)) || returnTo || "/login?next=/admin";
-    const destination = pathname === "/superadmin" ? "/superadmin" : signIn;
+    const destination = pathname === "/superadmin" || pathname?.startsWith("/superadmin/") ? PLATFORM_SIGN_IN : signIn;
     // A full page load: screens still mounted from the signed-in session must not react to the
     // signed-out state (they would show "Workspace access changed" instead of the sign-in page).
     window.location.replace(destination);

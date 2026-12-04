@@ -70,7 +70,7 @@ it("shows tenant branding at the tenant URL and reloads the same address after s
   // Just the logo above the title: the name is not repeated under it.
   expect(screen.queryByText("Spice Route Kitchens", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByAltText(/Aaha/)).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password?next=%2Fspice-route");
+  expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/spice-route/forgot-password");
   expect((container.querySelector(".neutral-surface") as HTMLElement).style.getPropertyValue("--primary")).toBe("#0ea5e9");
   await waitFor(() => expect(document.title).toBe("Sign in · Spice Route Kitchens"));
 

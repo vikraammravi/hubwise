@@ -3,10 +3,11 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_KEY, SUPABASE_CONFIGURED } from "@/lib/supabase/env";
 import { activeRole, safeNextPath, userHome } from "@/lib/auth";
 import { BUSINESS_API_HEADER, BUSINESS_HEADER, businessEntrySlug, businessWorkspacesEnabled, selectedBusiness, validBusinessId } from "@/features/workspaces/context";
-import { businessEntryPath } from "@/features/workspaces/business-address";
+import { businessAuthPath, businessEntryPath, parseBusinessAuthPath } from "@/features/workspaces/business-address";
 import { businessRoleDestination, businessRolePage, businessRolePath, parseBusinessRolePath } from "@/features/workspaces/business-routes";
 import { loadSessionProfile } from "@/features/workspaces/session";
 import { businessDefaultHome, businessDefaultSlug, operationsAppOrigin, platformConsoleEnabled, platformDeployment } from "@/lib/app-surface";
+import { PLATFORM_SIGN_IN, platformAuthPath } from "@/features/platform/brand";
 
 const notFound = () => new NextResponse("Not found.", { status: 404 });
 
@@ -35,21 +36,20 @@ export async function proxy(request: NextRequest) {
   const accountNotice = ["reset", "activated"].some(name => request.nextUrl.searchParams.get(name) === "1");
   if (platformOnly) {
     if (pathname === "/") return NextResponse.redirect(new URL("/superadmin", request.url));
-    if (pathname === "/forgot-password" && next !== "/superadmin") {
+    // The console signs in at /hubwise, like a business at /aaha. Older addresses (/login?next=/superadmin,
+    // /forgot-password, /set-password) move there, keeping notices such as ?reset=1 or ?flow=reset.
+    const moved = isLogin ? PLATFORM_SIGN_IN : pathname === "/forgot-password" ? platformAuthPath("forgot-password") : pathname === "/set-password" ? platformAuthPath("set-password") : null;
+    if (moved) {
       const url = request.nextUrl.clone();
-      url.searchParams.set("next", "/superadmin");
-      return NextResponse.redirect(url);
-    }
-    if (isLogin && next !== "/superadmin") {
-      if (next !== null || !accountNotice) return notFound();
-      const url = request.nextUrl.clone();
-      url.searchParams.set("next", "/superadmin");
+      url.pathname = moved;
+      url.searchParams.delete("next");
       return NextResponse.redirect(url);
     }
     const allowed = pathname === "/superadmin" || pathname.startsWith("/superadmin/") || isPlatformApi
-      || ["/login", "/forgot-password", "/set-password", "/auth/confirm"].includes(pathname);
+      || [PLATFORM_SIGN_IN, platformAuthPath("forgot-password"), platformAuthPath("set-password"), "/auth/confirm"].includes(pathname);
     if (!allowed) return notFound();
-  } else if (isPlatformApi || pathname === "/superadmin" || pathname.startsWith("/superadmin/") || (isLogin && next === "/superadmin")) {
+  } else if (isPlatformApi || pathname === "/superadmin" || pathname.startsWith("/superadmin/") || (isLogin && next === "/superadmin")
+    || pathname === PLATFORM_SIGN_IN || pathname.startsWith(`${PLATFORM_SIGN_IN}/`)) {
     if (pathname === "/superadmin" && (request.method === "GET" || request.method === "HEAD")) {
       const origin = operationsAppOrigin();
       if (origin && origin !== request.nextUrl.origin) {
@@ -64,12 +64,16 @@ export async function proxy(request: NextRequest) {
   // A business with its own domain keeps one home: its pages on the shared address forward there.
   const home = !platformOnly && businessMode ? businessDefaultHome(request.nextUrl.hostname) : null;
   const homeEntry = home ? businessEntryPath(home.slug) : null;
-  if (home && homeEntry && (pathname === homeEntry || pathname.startsWith(`${homeEntry}/`))) {
+  // Except the reset's set-password page: the reset session lives on the host the email link opened, so moving
+  // it to the other domain would lose it. Its sign-in afterwards (/aaha?reset=1) still forwards.
+  if (home && homeEntry && pathname !== `${homeEntry}/set-password` && (pathname === homeEntry || pathname.startsWith(`${homeEntry}/`))) {
     const redirect = privateResponse(NextResponse.redirect(new URL(`${pathname}${request.nextUrl.search}`, home.origin)));
     redirect.headers.set("Referrer-Policy", "no-referrer");
     return redirect;
   }
-  if (!platformOnly && businessMode && (pathname === "/" || (isLogin && next === null))
+  // A domain's own business opens at its root. /login is never a business sign-in: each business signs in at
+  // its own address (/aaha), so a bare /login on the business app is not found.
+  if (!platformOnly && businessMode && pathname === "/"
     && (request.method === "GET" || request.method === "HEAD")) {
     const defaultEntry = businessEntryPath(businessDefaultSlug(request.nextUrl.hostname));
     if (defaultEntry) {
@@ -78,10 +82,23 @@ export async function proxy(request: NextRequest) {
       return privateResponse(NextResponse.redirect(url));
     }
   }
+  // Sign-in help pages live under the business's address (/aaha/forgot-password). Older shared links move
+  // there when the business is known: from ?next=/<business>, or the domain's own business.
+  if (!platformOnly && businessMode && (pathname === "/forgot-password" || pathname === "/set-password")
+    && (request.method === "GET" || request.method === "HEAD")) {
+    const slug = businessEntrySlug(next) ?? (businessDefaultSlug(request.nextUrl.hostname) || null);
+    const path = slug ? businessAuthPath(slug, pathname === "/forgot-password" ? "forgot-password" : "set-password") : null;
+    if (path) {
+      const url = request.nextUrl.clone();
+      url.pathname = path;
+      url.searchParams.delete("next");
+      return privateResponse(NextResponse.redirect(url));
+    }
+  }
   if (pathname === "/") return response;
   // The invitation fragment is removed by the page as soon as it loads. Keep
   // the document private and prevent referrer transmission during navigation.
-  if (pathname === "/accept-invite") {
+  if (pathname === "/accept-invite" || (!platformOnly && parseBusinessAuthPath(pathname)?.page === "invite")) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
     return response;
@@ -116,11 +133,11 @@ export async function proxy(request: NextRequest) {
       url.searchParams.delete("next");
       return NextResponse.redirect(url);
     }
-    if (!(next === null && accountNotice) && !(businessMode && next === "/workspaces") && !isRoleDestination(next)) return notFound();
+    if (businessMode ? next !== "/workspaces" && !isRoleDestination(next) : !(next === null && accountNotice) && !isRoleDestination(next)) return notFound();
   }
   const isBusinessEntry = businessMode && businessEntrySlug(pathname) !== null;
   const isPlatform = pathname === "/superadmin" || pathname.startsWith("/superadmin/");
-  const platformLogin = isLogin && next === "/superadmin";
+  const platformLogin = platformOnly && pathname === PLATFORM_SIGN_IN;
   if (isPlatform && !consoleEnabled) return notFound();
   const isWorkspaces = businessMode && pathname === "/workspaces";
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
@@ -151,7 +168,7 @@ export async function proxy(request: NextRequest) {
   const redirect = (path: string, reason?: string) => {
     const url = new URL(path, request.url);
     if (reason) url.searchParams.set("reason", reason);
-    if (path === "/login" && protectedRoute) url.searchParams.set("next", isPlatform ? "/superadmin" : pathname);
+    if (path === "/login" && protectedRoute) url.searchParams.set("next", pathname);
     const result = NextResponse.redirect(url);
     response.cookies.getAll().forEach((cookie) => result.cookies.set(cookie));
     return result;
@@ -190,14 +207,16 @@ export async function proxy(request: NextRequest) {
     response.cookies.getAll().forEach((cookie) => result.cookies.set(cookie));
     return result;
   }
-  if (protectedRoute && (!user || authError)) return redirect("/login");
+  if (protectedRoute && (!user || authError)) return redirect(isPlatform ? PLATFORM_SIGN_IN : "/login");
   if (invalidSelection && user && !authError && !isLogin) return privateResponse(redirect("/workspaces"));
   if (isBusinessEntry) return response;
   if (isPlatform) {
     const permission = await supabase.rpc("platform_is_administrator");
     return !permission.error && permission.data === true ? response : new NextResponse("Platform access is required.", { status: 403 });
   }
-  if (user && !authError && platformLogin && consoleEnabled) {
+  // The console's sign-in never forwards to a business: only a platform administrator moves on, to the console.
+  if (user && !authError && platformLogin) {
+    if (!consoleEnabled) return response;
     const permission = await supabase.rpc("platform_is_administrator");
     if (!permission.error && permission.data === true) return redirect("/superadmin");
     return response;

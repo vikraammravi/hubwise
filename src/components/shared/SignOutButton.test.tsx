@@ -48,5 +48,5 @@ it("keeps a Superadmin on the Operations sign-in after sign out", async () => {
   navigation.pathname = "/superadmin";
   render(<SignOutButton />);
   await userEvent.click(screen.getByRole("button", { name: "Sign Out" }));
-  expect(replace).toHaveBeenCalledWith("/superadmin");
+  expect(replace).toHaveBeenCalledWith("/hubwise");
 });

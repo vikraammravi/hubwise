@@ -43,12 +43,13 @@ export async function GET(request: Request, context: Context) {
       let result: ScanResult;
       try { result = await (age > REFUSED_GRACE ? readScanTwice : readDocumentScan)(row.operation_url); }
       catch (error) {
-        // The scanner is not answering for this scan. Once it is old enough and two checks in a row failed, release
-        // it, so the receipt never stays "Scanning" (and locked) for good; until then keep waiting.
+        // The scanner is not answering for this scan, or scanning was switched off while it ran. Once it is old
+        // enough and two checks in a row failed, release it, so the receipt never stays "Scanning" (and locked) for
+        // good; until then keep waiting. The receipt itself always opens.
         const refused = error instanceof ScanError && (error.reason === "key_rejected" || error.reason === "access_blocked" || error.reason === "not_configured");
         if (age > UNANSWERED_GRACE || (refused && age > REFUSED_GRACE)) {
           if (await finishScan({ ...attempt, reason: error instanceof ScanError ? error.reason : "interrupted" })) row.scan_status = "FAILED";
-        } else if (!(error instanceof ScanError)) throw error;
+        }
         return receiptResponse(row);
       }
       let update: Record<string, unknown> | null = null;

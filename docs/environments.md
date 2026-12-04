@@ -1,12 +1,12 @@
 # Environment setup
 
-Two Vercel projects build this repository, kept separate by branch (updated November 20, 2026):
+Two Vercel projects build this repository, kept separate by branch (updated December 4, 2026). Both hosted projects use the production database; local development and previews use staging:
 
 | Project | Deployment | Branch | Supabase | Domain |
 | --- | --- | --- | --- | --- |
-| ahaa-central (Ahaa business) | Production | main | znfedioxsrvvjtfnpszw | https://www.aahastore.com |
-| ahaa-central (Ahaa business) | Preview | feature branches (never `platform`) | rvldwakcwxbnqyuttzkn | Vercel preview URLs only |
-| operations-platform-admin (superadmin / operations) | Production | platform | rvldwakcwxbnqyuttzkn | https://operations-platform-admin.vercel.app |
+| hubwise (business app, formerly ahaa-central) | Production | main | znfedioxsrvvjtfnpszw | https://www.aahastore.com |
+| hubwise (business app) | Preview | feature branches (never `platform`) | rvldwakcwxbnqyuttzkn | Vercel preview URLs only |
+| operations-platform-admin (superadmin / operations) | Production | platform | znfedioxsrvvjtfnpszw | https://operations-platform-admin.vercel.app |
 
 - `staging.aahastore.com` was removed from the ahaa-central project on November 20, 2026 (user decision). Its DNS record still exists at the registrar (nameservers `*.dns-parking.com`) and now resolves to a Vercel 404; delete it there. The `staging` branch was deleted the same day (it matched `main`); the staging Supabase project remains for previews, the operations console and local development. See `docs/release-process.md` (added via `chore/release-automation`).
 - ahaa-central's Ignored Build Step is a custom command that skips only the `platform` branch: `if [ "$VERCEL_GIT_COMMIT_REF" = "platform" ]; then exit 0; else exit 1; fi`. Superadmin code ships only through `platform`.
@@ -18,4 +18,4 @@ Staging contains verified copies of all 16 business tables and one private recei
 
 Preview branch tracking is enabled; Production tracks main. Verify changes in staging before a reviewed main release. Branch protections and automatic database migration deployment are not configured. Test versioned migrations in staging, then apply the reviewed migration to production before dependent code. Never copy staging data back over production.
 
-The schema baseline was applied and tested. Migration-history reconciliation remains pending. Production DNS, auth redirects and both deployments are configured. Vendor invoices are deployed with hosted AI explicitly disabled. Never change that switch before confirming quota migrations, server-only keys and hosted Azure connectivity.
+The schema baseline was applied and tested. Migration-history reconciliation remains pending. Production DNS, auth redirects and both deployments are configured. Hosted AI scanning uses LlamaIndex Extract and is on in hubwise Production (`AI_SCANNING_ENABLED=true`, `LLAMA_CLOUD_API_KEY`); the console holds only `LLAMA_CLOUD_API_KEY`, to show the credit balance. Azure is no longer used. See docs/purchase-receipts.md.

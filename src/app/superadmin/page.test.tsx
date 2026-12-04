@@ -45,7 +45,7 @@ it.each([
 it("redirects signed-out visitors to sign in and hides the console from everyone else", async () => {
   vi.mocked(platformSession).mockRejectedValueOnce(new PlatformAccessError("Sign in to continue.", 401));
   await expect(SuperadminPage()).rejects.toThrow("NEXT_REDIRECT");
-  expect(redirect).toHaveBeenCalledWith("/login?next=/superadmin");
+  expect(redirect).toHaveBeenCalledWith("/hubwise");
   for (const status of [403, 404]) {
     vi.mocked(platformSession).mockRejectedValueOnce(new PlatformAccessError("Denied.", status));
     await expect(SuperadminPage()).rejects.toThrow("NEXT_NOT_FOUND");

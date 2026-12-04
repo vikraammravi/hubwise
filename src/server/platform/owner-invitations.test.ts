@@ -55,6 +55,17 @@ describe("issueOwnerInvitation", () => {
     expect(privileged.auth.admin.createUser).not.toHaveBeenCalled();
   });
 
+  it("opens the link under the business's own address, and still returns it if that address cannot be read", async () => {
+    db.from.mockReturnValue(queryResult({ slug: "maple-kitchen" }));
+    const scoped = new URL((await (await issueOwnerInvitation(request(exampleAdmin), context())).json()).invitationUrl);
+    expect(scoped.origin + scoped.pathname).toBe("https://business.example/maple-kitchen/invite");
+    expect(scoped.hash).toMatch(/^#token=[A-Za-z0-9_-]{43}$/);
+    db.from.mockReturnValue(queryResult(null, { message: "unavailable" }));
+    const fallback = await issueOwnerInvitation(request(exampleAdmin), context());
+    expect(fallback.status).toBe(201);
+    expect(new URL((await fallback.json()).invitationUrl).pathname).toBe("/accept-invite");
+  });
+
   it("generates a different secret for each issuance (reissue replaces the link)", async () => {
     const first = (await (await issueOwnerInvitation(request(exampleAdmin), context())).json()).invitationUrl;
     const second = (await (await issueOwnerInvitation(request(exampleAdmin), context())).json()).invitationUrl;

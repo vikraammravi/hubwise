@@ -67,7 +67,7 @@ Hosted AI scanning is now enabled in Production and only the staging Preview bra
 
 ## Deployment topology — November 20, 2026
 
-The superadmin/operations console deploys only from the `platform` branch (Vercel project `operations-platform-admin`, staging Supabase); Ahaa deploys from `main` (production) and the ahaa-central project skips `platform` builds. `staging.aahastore.com` was removed from Vercel (DNS record at the registrar still to delete). Commit `2049952` is live on the operations console; `main`/`staging` remain at `41a301c`. See `docs/environments.md`. Older references to a hosted `staging.aahastore.com` are historical.
+The superadmin/operations console deploys only from the `platform` branch (Vercel project `operations-platform-admin`; staging Supabase at the time, production Supabase since late November 2026); Ahaa deploys from `main` (production) and the ahaa-central project skips `platform` builds. `staging.aahastore.com` was removed from Vercel (DNS record at the registrar still to delete). Commit `2049952` is live on the operations console; `main`/`staging` remain at `41a301c`. See `docs/environments.md`. Older references to a hosted `staging.aahastore.com` are historical.
 
 ## Product naming — November 23, 2026
 

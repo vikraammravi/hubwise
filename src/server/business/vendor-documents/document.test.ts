@@ -172,6 +172,20 @@ it("waits ten minutes through an outage, then stops", async () => {
   expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_reason: "service_error" }));
 });
 
+it("still opens a receipt whose scan was running when scanning was switched off, and releases it later", async () => {
+  workspace();
+  vi.stubEnv("AI_SCANNING_ENABLED", "false");
+  database.from.mockReturnValue(queryResult(running(1)));
+  const response = await GET(request("GET"), context);
+  expect(response.status).toBe(200);
+  expect((await response.json()).receipt.scan_status).toBe("RUNNING");
+  expect(fetch).not.toHaveBeenCalled();
+  database.from.mockReturnValue(queryResult(running(11)));
+  expect((await (await GET(request("GET"), context)).json()).receipt.scan_status).toBe("FAILED");
+  expect(database.rpc).toHaveBeenCalledWith("finish_receipt_scan", expect.objectContaining({ p_reason: "interrupted" }));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("records a stored success and an unreadable file from the scanner's own result", async () => {
   workspace();
     const query = queryResult(running(1));

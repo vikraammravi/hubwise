@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { exampleInvitationToken as token } from "@tests/mocks/platform";
 import AcceptInvitationPage from "./page";
+import BusinessInvitationPage from "@/app/[slug]/invite/page";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -55,4 +56,17 @@ it("keeps the account setup form available when the invitation cannot be accepte
   fireEvent.click(screen.getByRole("button", { name: "Set password" }));
   expect(await screen.findByText("This invitation could not be completed.")).toBeInTheDocument();
   expect(screen.getByLabelText("New password")).toBeEnabled();
+});
+
+it("an invitation under a business address points to that business's sign-in once accepted", async () => {
+  vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
+  window.history.replaceState(null, "", `/maple-kitchen/invite#token=${token}`);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ accepted: true }) }));
+  render(await BusinessInvitationPage({ params: Promise.resolve({ slug: "maple-kitchen" }) }));
+  await waitFor(() => expect(window.location.hash).toBe(""));
+  expect(window.location.pathname).toBe("/maple-kitchen/invite");
+  fireEvent.change(screen.getByLabelText("New password"), { target: { value: "Strong-password-123" } });
+  fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "Strong-password-123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+  expect(await screen.findByRole("link", { name: "/maple-kitchen" })).toHaveAttribute("href", "/maple-kitchen");
 });

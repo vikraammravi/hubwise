@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { platformSession, PlatformAccessError } from "@/server/platform/access";
 import PlatformConsole from "@/features/platform/components/PlatformConsole";
+import { PLATFORM_SIGN_IN } from "@/features/platform/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ function businessAppOrigin(): string | null {
 export default async function SuperadminPage() {
   try { await platformSession(); }
   catch (error) {
-    if (error instanceof PlatformAccessError && error.status === 401) redirect("/login?next=/superadmin");
+    if (error instanceof PlatformAccessError && error.status === 401) redirect(PLATFORM_SIGN_IN);
     if (error instanceof PlatformAccessError) notFound();
     throw error;
   }

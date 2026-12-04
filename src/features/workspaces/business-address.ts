@@ -2,7 +2,7 @@
 // Keep this list in sync with the reserved-address database migration.
 const reservedAddresses = new Set([
   "accept-invite", "activate-account", "admin", "api", "auth", "b", "branch",
-  "employee", "forgot-password", "login", "set-password", "superadmin", "workspaces",
+  "employee", "forgot-password", "hubwise", "login", "set-password", "superadmin", "workspaces",
 ]);
 
 // Ahaa keeps its existing registry slug and uses the brand spelling in public links.
@@ -27,3 +27,22 @@ export function businessEntryPath(slug: string): string | null {
   if (slug === ahaaSlug) return `/${ahaaAddress}`;
   return businessAddressIsReserved(slug) ? null : `/${slug}`;
 }
+
+/** Sign-in help pages every business has under its own address, e.g. /aaha/forgot-password. */
+export const businessAuthPages = ["forgot-password", "set-password", "invite"] as const;
+export type BusinessAuthPage = typeof businessAuthPages[number];
+
+export function businessAuthPath(slug: string, page: BusinessAuthPage): string | null {
+  const entry = businessEntryPath(slug);
+  return entry ? `${entry}/${page}` : null;
+}
+
+export function parseBusinessAuthPath(pathname: string): { slug: string; page: BusinessAuthPage } | null {
+  const match = pathname.match(/^\/([^/]+)\/([a-z-]+)$/);
+  const slug = match ? businessSlugFromAddress(match[1]) : null;
+  const page = businessAuthPages.find(name => name === match?.[2]);
+  return slug && page ? { slug, page } : null;
+}
+
+/** Remembers, for an hour, which business a password reset was requested from (address only, not a secret). */
+export const RESET_BUSINESS_COOKIE = "hubwise_reset_business";

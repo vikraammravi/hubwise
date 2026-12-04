@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, FormEvent } from "react";
-import { BusinessMark } from "@/components/shared/BusinessMark";
+import { businessShellProps } from "@/components/auth/business-shell";
 import type { LoginBranding } from "@/features/workspaces/branding-model";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { PlatformBrand } from "@/features/platform/components/PlatformBrand";
-import { PLATFORM_NAME } from "@/features/platform/brand";
+import { PLATFORM_NAME, platformAuthPath } from "@/features/platform/brand";
 import { Banner } from "@/components/shared/Banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,13 +18,14 @@ import { supabase } from "@/lib/supabase/client";
 import { activeRole, safeNextPath } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { businessWorkspacesEnabled } from "@/features/workspaces/context";
-import { businessEntryPath } from "@/features/workspaces/business-address";
+import { businessAuthPath, businessEntryPath } from "@/features/workspaces/business-address";
 import { businessRolePath } from "@/features/workspaces/business-routes";
 import { loadSessionProfile } from "@/features/workspaces/session";
 
-type LoginFormProps = { business?: { slug: string; branding: LoginBranding; next?: string | null } };
+/** `platform`: the console's sign-in at /hubwise. `business`: a business's sign-in at its own address. */
+type LoginFormProps = { platform?: boolean; business?: { slug: string; branding: LoginBranding; next?: string | null } };
 
-function LoginInner({ business }: LoginFormProps) {
+function LoginInner({ platform = false, business }: LoginFormProps) {
   const params = useSearchParams();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -35,12 +36,11 @@ function LoginInner({ business }: LoginFormProps) {
   const activated = params.get("activated") === "1";
   const reset = params.get("reset") === "1";
   const businessPath = business ? businessEntryPath(business.slug) : null;
-  const next = businessPath ?? params.get("next");
-  const platformSignIn = next === "/superadmin";
+  const platformSignIn = platform && !business;
+  const next = businessPath ?? (platformSignIn ? null : params.get("next"));
   const workspaceMode = businessWorkspacesEnabled();
   const businessBrand = business?.branding;
-  const recoveryReturn = businessPath ?? (platformSignIn ? "/superadmin" : null);
-  const recoveryHref = recoveryReturn ? `/forgot-password?next=${encodeURIComponent(recoveryReturn)}` : "/forgot-password";
+  const recoveryHref = platformSignIn ? platformAuthPath("forgot-password") : (business && businessAuthPath(business.slug, "forgot-password")) || "/forgot-password";
   useEffect(() => {
     if (platformSignIn) document.title = `Sign in · ${PLATFORM_NAME}`;
     else if (businessBrand) document.title = `Sign in · ${businessBrand.name}`;
@@ -64,7 +64,7 @@ function LoginInner({ business }: LoginFormProps) {
         return;
       }
 
-      if (next === "/superadmin") {
+      if (platformSignIn) {
         const permission = await supabase.rpc("platform_is_administrator");
         if (!permission.error && permission.data === true) { router.replace("/superadmin"); router.refresh(); return; }
         throw new Error("Platform access is required for this account.");
@@ -92,11 +92,7 @@ function LoginInner({ business }: LoginFormProps) {
       // A business's sign-in is just its logo and "Sign in to <business>"; every role uses the same page.
       title={platformSignIn ? "Superadmin sign in" : businessBrand ? `Sign in to ${businessBrand.name}` : "Welcome back"}
       subtitle={platformSignIn ? "Sign in to manage businesses on the platform." : undefined}
-      showBrand={platformSignIn || businessBrand !== undefined}
-      brand={platformSignIn ? <PlatformBrand subtitle="Platform admin" /> : businessBrand ? <BusinessMark name={businessBrand.name} logoUrl={businessBrand.logoUrl} accent={businessBrand.accent} size="lg" showName={!businessBrand.logoUrl} /> : undefined}
-      brandName={platformSignIn ? PLATFORM_NAME : businessBrand?.name ?? ""}
-      accent={businessBrand?.accent}
-      neutral={!platformSignIn && businessBrand?.palette !== "warm"}
+      {...(platformSignIn ? { brand: <PlatformBrand subtitle="Platform admin" />, brandName: PLATFORM_NAME } : businessShellProps(businessBrand))}
     >
       {(activated || reset) && (
         <Banner tone="success" className="mb-4">

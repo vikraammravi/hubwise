@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { hasSameOrigin } from "@/lib/request-origin";
 import { validBusinessId } from "@/features/workspaces/context";
+import { businessAuthPath } from "@/features/workspaces/business-address";
 import { PlatformAccessError, platformSession } from "./access";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
@@ -48,6 +49,14 @@ function invitationsEnabled() {
   return process.env.PLATFORM_BUSINESS_REGISTRATION_ENABLED === "true" && process.env.PLATFORM_OWNER_INVITATIONS_ENABLED === "true";
 }
 
+async function invitationPath(session: Awaited<ReturnType<typeof platformSession>>, id: string) {
+  try {
+    const { data } = await session.from("businesses").select("slug").eq("id", id).maybeSingle();
+    const slug = typeof data?.slug === "string" ? data.slug : "";
+    return (slug && businessAuthPath(slug, "invite")) || "/accept-invite";
+  } catch { return "/accept-invite"; }
+}
+
 function digest(token: string) { return createHash("sha256").update(token, "utf8").digest("hex"); }
 
 /** The only returned secret is the single-use link, shown once to a platform admin. Issuing replaces an unused link. */
@@ -71,7 +80,9 @@ export async function issueOwnerInvitation(request: Request, context: { params: 
     }
     if (typeof result.data !== "string") throw new PlatformAccessError("Unable to issue an invitation. Check the business setup or contact support.", 409);
     // Fragment is not sent in HTTP requests, referrer headers or server access logs.
-    const invitationUrl = `${origin}/accept-invite#token=${token}`;
+    // The link opens under the business's own address (/<business>/invite). The invitation is already issued, so a
+    // failed address lookup must not lose the link: it falls back to the shared page, which redeems it the same way.
+    const invitationUrl = `${origin}${await invitationPath(session, id)}#token=${token}`;
     return Response.json({ invitationUrl, expiresAt: result.data }, { status: 201, headers: privateHeaders });
   } catch (error) { return fail(error); }
 }
