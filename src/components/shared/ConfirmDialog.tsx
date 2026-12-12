@@ -11,6 +11,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "./Spinner";
 
 // Reusable "are you sure?" dialog. Wrap any trigger; supply an onConfirm.
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   onConfirm,
   open:controlledOpen,
   onOpenChange,
+  confirmText,
 }: {
   trigger?: ReactNode;
   title: string;
@@ -31,14 +33,21 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: "danger" | "default";
-  onConfirm: () => Promise<void> | void;
+  /** Receives the typed confirmation text, when confirmText asks for one. */
+  onConfirm: (typed: string) => Promise<void> | void;
   open?:boolean;
   onOpenChange?:(open:boolean)=>void;
+  /** For actions that cannot be undone: the confirm button waits until this is typed (spacing and case ignored). */
+  confirmText?: string;
 }) {
   const [internalOpen,setInternalOpen]=useState(false);
   const descriptionId=useId();
+  const typedId=useId();
+  const [typed,setTyped]=useState("");
+  const normal=(value:string)=>value.trim().replace(/\s+/g," ").toLowerCase();
+  const typedOk=!confirmText||normal(typed)===normal(confirmText);
   const open=controlledOpen??internalOpen;
-  function setOpen(value:boolean){if(controlledOpen===undefined)setInternalOpen(value);onOpenChange?.(value);}
+  function setOpen(value:boolean){if(controlledOpen===undefined)setInternalOpen(value);if(!value)setTyped("");onOpenChange?.(value);}
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +55,7 @@ export function ConfirmDialog({
     setBusy(true);
     setError(null);
     try {
-      await onConfirm();
+      await onConfirm(typed);
       setOpen(false);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to complete this action.");
@@ -63,6 +72,10 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}
         </DialogHeader>
+        {confirmText && <div className="space-y-1.5">
+          <label htmlFor={typedId} className="text-sm">Type <span className="font-semibold">{confirmText}</span> to confirm</label>
+          <Input id={typedId} value={typed} onChange={event=>setTyped(event.target.value)} autoComplete="off" disabled={busy} />
+        </div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button
@@ -77,7 +90,7 @@ export function ConfirmDialog({
             type="button"
             variant={tone === "danger" ? "destructive" : "default"}
             onClick={handleConfirm}
-            disabled={busy}
+            disabled={busy||!typedOk}
           >
             {busy && <Spinner size="xs" />}
             {busy ? "Working…" : confirmLabel}

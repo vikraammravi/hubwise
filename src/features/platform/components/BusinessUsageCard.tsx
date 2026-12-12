@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import type { PlatformBusiness } from "../data";
 import { FEATURE_LABELS, SETUP_LABELS, SETUP_STEPS, USAGE_FEATURES, lastSeen, setupProgress, type BusinessUsage } from "../usage-model";
 
-/** One business's usage on its console page: setup, people and feature use. AI scanning has its own panel. */
+/** One business's usage on its console page: setup, people and feature use. AI scanning is under Usage, and email under Email. */
 export function BusinessUsageCard({ business, usage, now }: { business: Pick<PlatformBusiness, "name">; usage: BusinessUsage; now: number }) {
   const progress = setupProgress(usage);
   return <div className="px-4 py-4 sm:px-5">

@@ -59,7 +59,7 @@ Git pushes, Vercel builds, environment variables and database migrations are sep
 
 ## AI scanner: December 4, 2026
 
-Azure Document Intelligence is removed; receipts are read by LlamaIndex Extract (`src/server/infrastructure/llama-extract.ts`, cost-effective tier, at most 2 pages / 16 credits a scan). Server env: `LLAMA_CLOUD_API_KEY`, `AI_SCANNING_ENABLED=true`; `AZURE_*` are no longer read. The superadmin Usage view shows the LlamaIndex credit balance. See docs/purchase-receipts.md.
+Azure Document Intelligence is removed; receipts are read by LlamaIndex Extract (`src/server/infrastructure/llama-extract.ts`, cost-effective tier, at most 2 pages / 16 credits a scan). Server env: `LLAMA_CLOUD_API_KEY`, `AI_SCANNING_ENABLED=true`; `AZURE_*` are no longer read. The superadmin Usage view shows the LlamaIndex credit balance. See docs/purchase-receipts.md. Email (password resets, invoices to branch managers) goes through Hubwise's own email module with Resend (`src/server/infrastructure/email/`). Server env for both Vercel projects: `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, and optionally `EMAIL_DAILY_CAP` (default 80). Without them, resets fall back to Supabase's email and invoices are shown in the app only. See docs/password-reset-design.md.
 
 ## Hosted scanner checkpoint: November 5, 2026 (Azure, historical)
 

@@ -35,6 +35,15 @@ export function ForgotPasswordForm({ signInHref, businessAddress, branding }: { 
     try {
       // A reset from the shared page clears any earlier business, so the link never opens another business's pages.
       document.cookie = `${RESET_BUSINESS_COOKIE}=${businessAddress ?? ""}; Path=/auth; Max-Age=${businessAddress ? 3600 : 0}; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
+      // Hubwise sends its own reset email from a business's page or the console; the shared page (no known
+      // business), and any page while Hubwise email is not set up, uses the sign-in service's email.
+      if (signInHref) {
+        const response = await fetch("/api/password-reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), business: businessAddress }) });
+        const body = await response.json().catch(() => ({})) as { sent?: boolean; fallback?: boolean };
+        if (!response.ok) throw new Error("Unable to send a reset link. Try again.");
+        if (body.sent) { setSent(true); return; }
+        if (!body.fallback) throw new Error("Unable to send a reset link. Try again.");
+      }
       const result = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth/confirm` });
       if (result.error) throw result.error;
       setSent(true);

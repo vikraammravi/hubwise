@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, FormEvent } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 import { validateNewPassword } from "@/lib/passwords";
@@ -30,10 +30,20 @@ const copy: Record<Flow, { title: string; subtitle: string; cta: string; notice:
   },
 };
 
-/** Without `signInPath` (a business app reset that cannot be traced to one business) it confirms in place. */
-type Props = { signInPath?: string; forgotHref?: string; branding?: LoginBranding | null };
+/**
+ * Without `signInPath` (a business app reset that cannot be traced to one business) it confirms in place.
+ * `businessAddress` is the business a Hubwise reset link (…/set-password#token=…) belongs to; the console needs none.
+ */
+type Props = { signInPath?: string; forgotHref?: string; branding?: LoginBranding | null; businessAddress?: string };
 
-function SetPasswordInner({ signInPath, forgotHref, branding }: Props) {
+/** Reads a Hubwise reset link's secret from the address fragment once, then removes it from the address bar. */
+function takeResetToken(): string | null {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+  if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
+
+function SetPasswordInner({ signInPath, forgotHref, branding, businessAddress }: Props) {
   const router = useRouter();
   const params = useSearchParams();
   const flow: Flow = params.get("flow") === "reset" ? "reset" : "activate";
@@ -45,8 +55,14 @@ function SetPasswordInner({ signInPath, forgotHref, branding }: Props) {
   const [busy,setBusy]=useState(false);
   const [ready,setReady]=useState(false);
   const [done,setDone]=useState(false);
+  const [token,setToken]=useState<string|null>(null);
+  // The fragment is read once; a repeated effect (development Strict Mode) reuses it.
+  const linkToken=useRef<string|null|undefined>(undefined);
   useEffect(()=>{
     let active=true;
+    if(linkToken.current===undefined)linkToken.current=takeResetToken();
+    const resetToken=linkToken.current;
+    if(resetToken){setToken(resetToken);setReady(true);return()=>{active=false;};}
     void supabase.auth.getUser().then(({data,error})=>{
       if(!active)return;
       setReady(!!data.user&&!error);
@@ -61,6 +77,18 @@ function SetPasswordInner({ signInPath, forgotHref, branding }: Props) {
     catch(error) { setError(error instanceof Error ? error.message : "Check your password."); return; }
     setBusy(true);setError(null);
     try {
+      if(token){
+        const response=await fetch("/api/password-reset/complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password,business:businessAddress})});
+        const body=await response.json().catch(()=>({})) as {signInPath?:string;error?:string};
+        if(!response.ok){
+          if(response.status===400){setReady(false);setToken(null);}
+          throw new Error(body.error??"Unable to update password.");
+        }
+        const destination=signInPath??body.signInPath;
+        if(!destination){setDone(true);return;}
+        router.replace(`${destination}${destination.includes("?") ? "&" : "?"}${c.notice}`);router.refresh();
+        return;
+      }
       const result=await supabase.auth.updateUser({password});
       if(result.error)throw result.error;
       const signedOut=await supabase.auth.signOut({scope:"global"});

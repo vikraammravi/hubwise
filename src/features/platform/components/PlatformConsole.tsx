@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Building2, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { BarChart3, Building2, LayoutDashboard, Mail, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/shared/Banner";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -8,27 +8,30 @@ import { LoadingState } from "@/components/shared/Spinner";
 import { SignOutButton } from "@/components/shared/SignOutButton";
 import { useAsyncData } from "@/lib/useAsyncData";
 import { cn } from "@/lib/utils";
-import { activateBusiness, attentionItems, changeBusinessLifecycle, fetchBusinessUsage, fetchBusinesses, invitationStatus, resolveBusinessInvitation, revokeBusinessInvitation, type AttentionItem, type BusinessLifecycleAction, type PlatformBusiness } from "../data";
+import { activateBusiness, attentionItems, changeBusinessLifecycle, fetchBusinessUsage, fetchBusinesses, fetchEmailStatus, invitationStatus, resolveBusinessInvitation, revokeBusinessInvitation, type AttentionItem, type BusinessLifecycleAction, type PlatformBusiness } from "../data";
 import type { BusinessActions } from "./BusinessCard";
 import { InitialAdminDialog, type AdminDialogRequest } from "./InitialAdminDialog";
 import { PlatformBrand } from "./PlatformBrand";
 import { RegisterBusinessDialog } from "./RegisterBusinessDialog";
 import { BrandingDialog } from "./BrandingDialog";
 import { UsageView } from "./UsageView";
+import { EmailView } from "./EmailView";
 import { BusinessDetail } from "./BusinessDetail";
 import { OverviewView } from "./OverviewView";
 import { DirectoryView } from "./DirectoryView";
 
 type Flags = { registrationEnabled?: boolean; ownerAssignmentEnabled?: boolean; invitationsEnabled?: boolean; activationEnabled?: boolean; lifecycleEnabled?: boolean; businessAppOrigin?: string | null };
-type View = "overview" | "businesses" | "usage" | "business";
+type View = "overview" | "businesses" | "usage" | "email" | "business";
 
 const NAV: { view: View; label: string; icon: typeof LayoutDashboard }[] = [
   { view: "overview", label: "Overview", icon: LayoutDashboard },
   { view: "businesses", label: "Businesses", icon: Building2 },
   { view: "usage", label: "Usage", icon: BarChart3 },
+  { view: "email", label: "Email", icon: Mail },
 ];
 const LIFECYCLE_DIALOG = {
   delete: { title: "Cancel setup", label: "Cancel setup", description: (name: string) => `Permanently delete ${name}: its invitation, pending admin access, logo and settings are removed and its sign-in address is released. The admin's own sign-in account is kept. This cannot be undone.`, notice: (name: string) => `Setup for ${name} was cancelled and the business deleted.` },
+  purge: { title: "Delete business", label: "Delete business", description: (name: string) => `Permanently delete ${name} and everything in it: orders, invoices, branches, catalog, stock counts, catering, receipts and their files, its members' access, logo and email domain. Sign-in accounts are kept. This cannot be undone.`, notice: (name: string) => `${name} and all its data were deleted.` },
   suspend: { title: "Suspend business", label: "Suspend", description: (name: string) => `Block business access for members of ${name}. Its data will be kept, and you can restore access later.`, notice: (name: string) => `Access to ${name} is suspended.` },
   restore: { title: "Restore access", label: "Restore", description: (name: string) => `Allow members of ${name} to access their workspace again.`, notice: (name: string) => `Access to ${name} was restored.` },
 };
@@ -38,6 +41,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
   const businesses = list.data?.businesses;
   const statusUnknown = list.data?.invitationsUnavailable === true;
   const report = useAsyncData(fetchBusinessUsage, { pollInterval: 300000 });
+  const email = useAsyncData(fetchEmailStatus, { pollInterval: 300000 });
   const [view, setView] = useState<View>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Where the business page was opened from, so leaving it returns there.
@@ -46,6 +50,8 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
   useEffect(() => { returnViewRef.current = returnView; }, [returnView]);
   // The open business lives in the address (?business=<id>) so the back button and links work.
   // Opening pushes one history entry; leaving replaces it, so history does not keep growing.
+  // The business whose AI scanning is open under Usage (also opened from a business page).
+  const [usageOpenId, setUsageOpenId] = useState<string | null>(null);
   const openBusiness = useCallback((id: string | null) => {
     setSelectedId(id);
     if (id) {
@@ -117,10 +123,11 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
     setNotice(`The invitation for ${revoking.name} no longer works.`);
     await list.refresh(true);
   }
-  async function confirmLifecycle() {
+  async function confirmLifecycle(typed: string) {
     if (!lifecycle || !lifecycleDialog) return;
-    await changeBusinessLifecycle(lifecycle.business.id, lifecycle.action);
-    if (lifecycle.action === "delete" && selectedId === lifecycle.business.id) openBusiness(null);
+    // The server checks the name the admin typed, not the one this page shows (it may have been renamed).
+    await changeBusinessLifecycle(lifecycle.business.id, lifecycle.action, typed);
+    if ((lifecycle.action === "delete" || lifecycle.action === "purge") && selectedId === lifecycle.business.id) openBusiness(null);
     setNotice(lifecycleDialog.notice(lifecycle.business.name));
     await list.refresh(true);
   }
@@ -135,7 +142,8 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
 
   const heading = view === "overview" ? { title: "Overview", subtitle: "Onboarding health across every business on the platform." }
     : view === "usage" ? { title: "Usage", subtitle: "AI scanning and activity across the platform." }
-    : view === "business" ? { title: selected?.name ?? "Business", subtitle: "Health, setup, usage and activity." }
+    : view === "email" ? { title: "Email", subtitle: "Password resets and invoices sent to branches." }
+    : view === "business" ? { title: "Businesses", subtitle: "One business: health, setup, usage and activity." }
     : { title: "Businesses", subtitle: "Register businesses, invite their first admin and activate them." };
 
   return <div className="flex min-h-screen flex-col bg-background lg:flex-row">
@@ -145,7 +153,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
         <div className="lg:hidden"><SignOutButton variant="compact" /></div>
       </div>
       <nav aria-label="Platform navigation" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:px-3 lg:pb-0">
-        {NAV.map(item => <button key={item.view} type="button" aria-current={view === item.view || (view === "business" && item.view === "businesses") ? "page" : undefined} onClick={() => { if (selectedId) { setSelectedId(null); window.history.replaceState(null, "", window.location.pathname); } setView(item.view); }}
+        {NAV.map(item => <button key={item.view} type="button" aria-current={view === item.view || (view === "business" && item.view === "businesses") ? "page" : undefined} onClick={() => { if (selectedId) { setSelectedId(null); window.history.replaceState(null, "", window.location.pathname); } if (item.view === "usage") setUsageOpenId(null); setView(item.view); }}
           className={cn("flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors", view === item.view || (view === "business" && item.view === "businesses") ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-slate-400 hover:bg-sidebar-accent/60 hover:text-white")}>
           <item.icon className="size-4" aria-hidden />{item.label}
           {item.view === "businesses" && attention.length > 0 && <span className="ml-auto rounded-full bg-indigo-500/20 px-1.5 text-[11px] font-semibold text-indigo-200">{attention.length}</span>}
@@ -165,7 +173,7 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
             <p className="text-sm text-muted-foreground">{heading.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => { void list.refresh(true); void report.refresh(true); }} disabled={list.loading} aria-label="Refresh"><RefreshCw className={cn("size-4", list.loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span></Button>
+            <Button variant="outline" size="sm" onClick={() => { void list.refresh(true); void report.refresh(true); void email.refresh(true); }} disabled={list.loading} aria-label="Refresh"><RefreshCw className={cn("size-4", list.loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span></Button>
             {/* Registering a business belongs with the business list, so the button lives there only. */}
             {registrationEnabled && view === "businesses" && <Button size="sm" onClick={() => setRegistering(true)}><Plus className="size-4" />Add business</Button>}
           </div>
@@ -182,9 +190,11 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
 
         {list.loading && !businesses ? <LoadingState label="Loading businesses…" />
           : view === "business" ? (selected
-            ? <BusinessDetail business={selected} report={report} actions={actions} canManageScans onBack={() => openBusiness(null)} />
+            ? <BusinessDetail business={selected} report={report} actions={actions} onBack={() => openBusiness(null)}
+              onOpenScans={() => { setUsageOpenId(selected.id); setSelectedId(null); window.history.replaceState(null, "", window.location.pathname); setView("usage"); }} />
             : <Banner tone="info">This business is no longer in the directory.<Button variant="ghost" onClick={() => openBusiness(null)}>All businesses</Button></Banner>)
-          : view === "usage" ? <UsageView businesses={businesses ?? []} report={report} onOpen={business => openBusiness(business.id)} />
+          : view === "email" ? <EmailView status={email} businesses={businesses ?? []} />
+          : view === "usage" ? <UsageView businesses={businesses ?? []} report={report} canManageScans openId={usageOpenId} onOpenChange={setUsageOpenId} />
           : view === "overview" ? <OverviewView businesses={businesses ?? []} report={report} attention={attention} statusUnknown={statusUnknown} attentionAction={attentionAction}
               onOpen={business => openBusiness(business.id)} onViewAll={() => setView("businesses")} />
           : <DirectoryView businesses={businesses ?? []} actions={actions} attentionIds={attentionIds} />}
@@ -209,6 +219,6 @@ export default function PlatformConsole({ registrationEnabled = false, ownerAssi
       description={resolving?.invitation ? `If ${resolving.invitation.email} already created their login, their admin setup is finished. Otherwise the invitation is cancelled and you can issue a new link.` : undefined} confirmLabel="Resolve" tone="default" onConfirm={resolve} />
     {lifecycle && lifecycleDialog && <ConfirmDialog open key={lifecycle.action} onOpenChange={open => { if (!open) setLifecycle(null); }}
       title={lifecycleDialog.title} description={lifecycleDialog.description(lifecycle.business.name)}
-      confirmLabel={lifecycleDialog.label} tone={lifecycle.action === "restore" ? "default" : "danger"} onConfirm={confirmLifecycle} />}
+      confirmLabel={lifecycleDialog.label} confirmText={lifecycle.action === "purge" ? lifecycle.business.name : undefined} tone={lifecycle.action === "restore" ? "default" : "danger"} onConfirm={confirmLifecycle} />}
   </div>;
 }

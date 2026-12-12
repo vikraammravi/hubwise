@@ -1,3 +1,4 @@
+import { businessApiHeaders } from "@/features/workspaces/fetch";
 import { supabase } from "@/lib/supabase/client";
 import { lastPage, pageRange } from "@/lib/pagination";
 import { eligibleForWeekly, type InvoiceFilters } from "@/features/billing/combined";
@@ -18,9 +19,25 @@ export async function fetchCombinedInvoices(filters:InvoiceFilters,mode:"all"|"s
     if(page>lastPage(total)) return fetchCombinedInvoices(filters,mode,isAdmin,lastPage(total),signal);
     return {rows:(data??[]) as unknown as InvoiceRow[],count:total,page};
 }
-export async function sendCombinedInvoice(id:string):Promise<void>{
-  const {error}=await supabase.rpc("send_weekly_invoice",{p_invoice_id:id});
-  if(error)throw new Error(error.message);
+export type InvoiceEmailIssue="not_configured"|"no_recipients"|"partial"|"failed"|null;
+export type InvoiceSendResult={sentAt:string;emailed:number;emailIssue:InvoiceEmailIssue};
+/** Sends a combined invoice to its branch; the server also emails it, with the PDF, to the branch managers. */
+export async function sendCombinedInvoice(id:string):Promise<InvoiceSendResult>{
+  const response=await fetch(`/api/invoices/combined/${encodeURIComponent(id)}/send`,{method:"POST",headers:businessApiHeaders({"Content-Type":"application/json"}),body:"{}"});
+  const body=await response.json().catch(()=>({})) as Partial<InvoiceSendResult>&{error?:string};
+  if(!response.ok)throw new Error(body.error??"Unable to send invoice.");
+  return {sentAt:body.sentAt??"",emailed:body.emailed??0,emailIssue:body.emailIssue??null};
+}
+/** What the admin is told about the email after an invoice is sent; null when there is nothing to add. */
+export function invoiceEmailNotice(result:InvoiceSendResult):{tone:"success"|"warn";text:string}|null{
+  if(result.emailIssue===null)return result.emailed?{tone:"success",text:`Invoice sent. Emailed to ${result.emailed} branch ${result.emailed===1?"manager":"managers"} with the PDF.`}:null;
+  const text={
+    not_configured:"Invoice sent. Email is not set up yet, so the branch sees it in the app only.",
+    no_recipients:"Invoice sent. The branch has no active manager to email; they see it in the app.",
+    partial:`Invoice sent. Emailed to ${result.emailed} branch manager${result.emailed===1?"":"s"}; some emails could not be delivered.`,
+    failed:"Invoice sent. The email could not be delivered; the branch sees it in the app.",
+  }[result.emailIssue];
+  return {tone:"warn",text};
 }
 export async function undoCombinedInvoice(id:string):Promise<void>{
   const {error}=await supabase.rpc("undo_combined_invoice",{p_invoice_id:id});

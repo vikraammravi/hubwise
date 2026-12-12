@@ -14,3 +14,15 @@ it("confirmation failures show an error without closing",async()=>{
     await userEvent.click(screen.getByText("Remove"));await userEvent.click(screen.getByRole("button",{name:"Confirm"}));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not permitted");expect(screen.getByRole("dialog")).toBeVisible();
   });
+
+it("waits for the confirmation text before an action that cannot be undone", async () => {
+  const remove = vi.fn();
+  render(<ConfirmDialog open title="Delete business" confirmLabel="Delete business" confirmText="Spice Route" onConfirm={remove} />);
+  const confirm = screen.getByRole("button", { name: "Delete business" });
+  expect(confirm).toBeDisabled();
+  await userEvent.type(screen.getByLabelText(/Type Spice Route to confirm/), "spice");
+  expect(confirm).toBeDisabled();
+  await userEvent.type(screen.getByLabelText(/Type Spice Route to confirm/), " route");
+  await userEvent.click(confirm);
+  expect(remove).toHaveBeenCalledTimes(1);
+});

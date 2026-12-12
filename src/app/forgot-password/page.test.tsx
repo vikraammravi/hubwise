@@ -32,6 +32,7 @@ it("the shared business page has no shared sign-in to return to", () => {
 it("a business's own page returns to its sign-in and remembers the business for the reset link", async () => {
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
   db.rpc.mockReturnValue(queryResult(loginBrandingRow));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ fallback: true }));
   const { container } = render(await BusinessForgotPassword({ params: Promise.resolve({ slug: "maple-kitchen" }) }));
   expect(db.rpc).toHaveBeenCalledWith("business_login_branding", { p_slug: "maple-kitchen" });
   // The business's own look, as on its sign-in page: logo and accent colour.
@@ -41,7 +42,20 @@ it("a business's own page returns to its sign-in and remembers the business for 
   await userEvent.type(screen.getByLabelText("Email"), "manager@example.invalid");
   await userEvent.click(screen.getByRole("button", { name: "Send Reset Link" }));
   expect(await screen.findByText("Check your inbox")).toBeVisible();
+  // While Hubwise email is not set up, the sign-in service's reset email is used.
+  expect(fetch).toHaveBeenCalledWith("/api/password-reset", expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "manager@example.invalid", business: "maple-kitchen" }) }));
   expect(db.auth.resetPasswordForEmail).toHaveBeenCalledWith("manager@example.invalid", { redirectTo: `${window.location.origin}/auth/confirm` });
+});
+
+it("a business's own page uses Hubwise's reset email when it is set up", async () => {
+  vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
+  db.rpc.mockReturnValue(queryResult(loginBrandingRow));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ sent: true }));
+  render(await BusinessForgotPassword({ params: Promise.resolve({ slug: "maple-kitchen" }) }));
+  await userEvent.type(screen.getByLabelText("Email"), "manager@example.invalid");
+  await userEvent.click(screen.getByRole("button", { name: "Send Reset Link" }));
+  expect(await screen.findByText("Check your inbox")).toBeVisible();
+  expect(db.auth.resetPasswordForEmail).not.toHaveBeenCalled();
 });
 
 it.each([

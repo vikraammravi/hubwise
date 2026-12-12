@@ -54,3 +54,31 @@ it("the shared page on the business app confirms in place, since there is no sha
   expect(await screen.findByText(/Your password is updated/)).toBeVisible();
   expect(router.replace).not.toHaveBeenCalled();
 });
+
+it("a Hubwise reset link saves through Hubwise, hides the link's secret and returns to the business's sign-in",async()=>{
+  vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED","true");search.value="flow=reset";
+  const token="A".repeat(43);
+  window.history.replaceState(null,"",`/aaha/set-password?flow=reset#token=${token}`);
+  db.rpc.mockReturnValue(queryResult(loginBrandingRow));
+  vi.mocked(fetch).mockResolvedValue(Response.json({signInPath:"/aaha"}));
+  render(await BusinessSetPassword({params:Promise.resolve({slug:"aaha"}),searchParams:Promise.resolve({flow:"reset"})}));
+  await waitFor(()=>expect(screen.getByLabelText("New Password")).toBeEnabled());
+  expect(window.location.hash).toBe("");
+  expect(db.auth.getUser).not.toHaveBeenCalled();
+  await userEvent.type(screen.getByLabelText("New Password"),"new-password-123");await userEvent.type(screen.getByLabelText("Confirm Password"),"new-password-123");
+  await userEvent.click(screen.getByRole("button",{name:"Reset Password"}));
+  expect(fetch).toHaveBeenCalledWith("/api/password-reset/complete",expect.objectContaining({method:"POST",body:JSON.stringify({token,password:"new-password-123",business:"aaha"})}));
+  await waitFor(()=>expect(router.replace).toHaveBeenCalledWith("/aaha?reset=1"));
+  expect(db.auth.updateUser).not.toHaveBeenCalled();
+});
+
+it("an expired Hubwise reset link offers a new one",async()=>{
+  window.history.replaceState(null,"",`/set-password#token=${"B".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValue(Response.json({error:"This reset link is invalid or expired. Request a new one."},{status:400}));
+  render(<SetPassword/>);
+  await waitFor(()=>expect(screen.getByLabelText("New Password")).toBeEnabled());
+  await userEvent.type(screen.getByLabelText("New Password"),"new-password-123");await userEvent.type(screen.getByLabelText("Confirm Password"),"new-password-123");
+  await userEvent.click(screen.getByRole("button",{name:"Continue"}));
+  expect(await screen.findByText("This reset link is invalid or expired. Request a new one.")).toBeVisible();
+  expect(screen.getByRole("link",{name:"Request a new reset link"})).toHaveAttribute("href","/forgot-password");
+});

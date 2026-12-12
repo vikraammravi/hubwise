@@ -1,16 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { platformBusinesses } from "@tests/mocks/platform";
-import { fetchBusinessActivity, updateBusinessAiScan } from "../data";
+import { fetchBusinessActivity, updateBusinessAiScan, type PlatformBusiness } from "../data";
 import { parseBusinessUsage } from "../usage-model";
 import { parseBilling } from "../billing-model";
 import { BusinessUsageCard } from "./BusinessUsageCard";
 import { BusinessDetail } from "./BusinessDetail";
+import { UsageView, type UsageReport } from "./UsageView";
 import type { BusinessActions } from "./BusinessCard";
 
 vi.mock("../data", async importOriginal => ({ ...await importOriginal<typeof import("../data")>(), updateBusinessAiScan: vi.fn(), fetchBusinessActivity: vi.fn() }));
 
-const business = { ...platformBusinesses[1], id: "11111111-1111-4111-8111-111111111111", name: "Spice Route", status: "active" as const, isolation_ready: true, owner_assigned: true, created_at: "2026-09-01T00:00:00Z" };
+const business = { ...platformBusinesses[1], id: "11111111-1111-4111-8111-111111111111", name: "Spice Route", status: "active" as PlatformBusiness["status"], isolation_ready: true, owner_assigned: true, created_at: "2026-09-01T00:00:00Z" };
 const now = Date.parse("2026-11-25T12:00:00Z");
 const usage = (scan: Record<string, unknown> = {}) => parseBusinessUsage([{
   business_id: business.id, last_activity_at: "2026-11-24T12:00:00Z",
@@ -24,6 +25,13 @@ const billing = (overrides: Record<string, unknown> = {}) => parseBilling([{ bus
   branches: [{ name: "Hub", hub: true, used: 0 }, { name: "North", hub: false, used: 9 }, { name: "South", hub: false, used: 0 }], ...overrides }]);
 const actions: BusinessActions = { inviteEnabled: true, assignEnabled: true, activationEnabled: true, invitationStatusUnknown: false, businessAppOrigin: null,
   onSetUpAdmin: vi.fn(), onReissue: vi.fn(), onRevoke: vi.fn(), onActivate: vi.fn(), onResolve: vi.fn() };
+
+/** AI scanning is managed within Usage: open the business from its table. */
+function openInUsage(report: UsageReport, target = business) {
+  const view = render(<UsageView businesses={[target]} report={report} canManageScans />);
+  fireEvent.click(within(screen.getByRole("region", { name: "By business" })).getByRole("button", { name: target.name }));
+  return { rerender: (next: UsageReport) => { view.rerender(<UsageView businesses={[target]} report={next} canManageScans />); } };
+}
 
 beforeEach(() => {
   vi.mocked(updateBusinessAiScan).mockResolvedValue();
@@ -39,10 +47,9 @@ it("summarises a business's setup and feature use, leaving AI scanning to its ow
   expect(document.body.textContent).not.toMatch(/\$/);
 });
 
-it("lets a superadmin change AI scanning from the business page", async () => {
+it("lets a superadmin change AI scanning from the business's view in Usage", async () => {
   const refresh = vi.fn();
-  render(<BusinessDetail business={business} actions={actions} canManageScans onBack={vi.fn()}
-    report={{ data: { usage: usage({ enabled: false, this_month: 0 }), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh }} />);
+  openInUsage({ data: { usage: usage({ enabled: false, this_month: 0 }), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh });
   expect(screen.getByText("Off")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Set limit and price for Spice Route" }));
   const dialog = within(screen.getByRole("dialog"));
@@ -64,11 +71,10 @@ it("lets a superadmin change AI scanning from the business page", async () => {
   expect(refresh).toHaveBeenCalledWith(true);
 });
 
-it("shows charges, the price and each branch's use on the business page", async () => {
-  const props = { business, actions, canManageScans: true, onBack: vi.fn() };
+it("shows charges, the price and each branch's use in the business's view in Usage", async () => {
   const scans = { recent: [], lastSuccessAt: null, businesses: [{ businessId: business.id, succeeded: 8, failed: 1, refunded: 0, problemsInRow: 1, lastFailureAt: "2026-11-25T11:00:00Z", lastFailureReason: "key_rejected" as const }] };
   const data = { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" };
-  const { rerender } = render(<BusinessDetail {...props} report={{ data: { ...data, billing: billing() }, loading: false, error: null, refresh: vi.fn() }} />);
+  const { rerender } = openInUsage({ data: { ...data, billing: billing() }, loading: false, error: null, refresh: vi.fn() });
   const panel = screen.getByRole("region", { name: "AI scans and charges" });
   expect(panel).toHaveTextContent("Charge this monthCA$0.808 successful scans");
   expect(panel).toHaveTextContent("Price per scanCA$0.10");
@@ -82,7 +88,7 @@ it("shows charges, the price and each branch's use on the business page", async 
   expect(screen.getAllByRole("meter")).toHaveLength(1);
   expect(panel).toHaveTextContent("LlamaIndex credits, at most144");
   // Scanning can still be switched off when charges cannot be loaded; the price is left alone.
-  rerender(<BusinessDetail {...props} report={{ data: { ...data, billing: null }, loading: false, error: null, refresh: vi.fn() }} />);
+  rerender({ data: { ...data, billing: null }, loading: false, error: null, refresh: vi.fn() });
   expect(screen.getByText("Charges could not be loaded right now.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Set limit and price for Spice Route" }));
   const dialog = within(screen.getByRole("dialog"));
@@ -93,15 +99,38 @@ it("shows charges, the price and each branch's use on the business page", async 
 });
 
 it("offers scan settings only once a business is active (businesses in setup cannot scan yet)", () => {
-  render(<BusinessDetail business={{ ...business, status: "provisioning", isolation_ready: false }} actions={actions} canManageScans onBack={vi.fn()}
-    report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
+  openInUsage({ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }, { ...business, status: "provisioning", isolation_ready: false });
   expect(screen.queryByRole("button", { name: /Set limit and price/ })).not.toBeInTheDocument();
+});
+
+it("keeps AI scanning and email off the business page: they live under Usage and Email", () => {
+  render(<BusinessDetail business={business} actions={actions} onBack={vi.fn()}
+    report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
+  expect(screen.queryByRole("region", { name: "AI scans and charges" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Email" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Usage" })).toBeInTheDocument();
 });
 
 it("dates activity from the real clock when usage has not loaded", async () => {
   vi.mocked(fetchBusinessActivity).mockResolvedValue([{ at: new Date(Date.now() - 3 * 86400000).toISOString(), actor: null, type: "businesses", operation: "INSERT", statusFrom: null, statusTo: null, changed: [], role: null, memberStatus: null, member: null }]);
-  render(<BusinessDetail business={business} actions={actions} canManageScans onBack={vi.fn()} report={{ data: null, loading: true, error: null, refresh: vi.fn() }} />);
+  render(<BusinessDetail business={business} actions={actions} onBack={vi.fn()} report={{ data: null, loading: true, error: null, refresh: vi.fn() }} />);
   const activity = await screen.findByRole("region", { name: "Activity" });
   expect(await within(activity).findByText("Business registered")).toBeInTheDocument();
   expect(activity).toHaveTextContent("3 days ago");
+});
+
+it("links a business page to its AI scanning under Usage", () => {
+  const onOpenScans = vi.fn();
+  render(<BusinessDetail business={business} actions={actions} onBack={vi.fn()} onOpenScans={onOpenScans}
+    report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
+  fireEvent.click(screen.getByRole("button", { name: "AI scanning" }));
+  expect(onOpenScans).toHaveBeenCalledTimes(1);
+});
+
+it("shows a business's actions once, in its summary, without a second setup and actions panel", () => {
+  render(<BusinessDetail business={business} actions={{ ...actions, onBranding: vi.fn() }} onBack={vi.fn()}
+    report={{ data: { usage: usage(), billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn() }} />);
+  expect(screen.queryByRole("region", { name: "Setup and actions" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Business summary" })).getByRole("button", { name: "Branding" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Branding" })).toHaveLength(1);
 });

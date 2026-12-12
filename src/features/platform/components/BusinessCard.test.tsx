@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { businessWithInvitation, ownerAssignedBusiness, pendingInvitation } from "@tests/mocks/platform";
 import { BusinessCard, type BusinessActions } from "./BusinessCard";
-import { lifecycleActionFor } from "../lifecycle";
+import { canDeleteBusiness, lifecycleActionFor } from "../lifecycle";
 import type { PlatformBusiness } from "../data";
 
 /** The server attaches the allowed lifecycle action; tests do the same. */
-const served = <T extends PlatformBusiness>(business: T): T => ({ ...business, lifecycle: lifecycleActionFor(business) });
+const served = <T extends PlatformBusiness>(business: T): T => ({ ...business, lifecycle: lifecycleActionFor(business), deletable: canDeleteBusiness(business) });
 
 const activeBusiness = served({ ...ownerAssignedBusiness, status: "active", isolation_ready: true } as const);
 
@@ -33,7 +33,7 @@ it.each([
   [served(businessWithInvitation(null)), "Invite first admin", "Cancel setup"],
   [served(businessWithInvitation(pendingInvitation)), "Reissue link", "Revoke"],
   [served(ownerAssignedBusiness), "Activate business", "Cancel setup"],
-  [served({ ...activeBusiness, status: "suspended" } as const), "Restore access", null],
+  [served({ ...activeBusiness, status: "suspended" } as const), "Restore access", "Delete business"],
 ] as const)("puts the available next action first (%s)", async (business, primaryLabel, destructiveLabel) => {
   const user = userEvent.setup();
   render(<ul><BusinessCard business={business} actions={actions()} /></ul>);
@@ -78,20 +78,34 @@ it("keeps the active business sign-in link first and its suspend action last", a
   expect(cardActions.onLifecycle).toHaveBeenCalledWith(activeBusiness, "suspend");
 });
 
-it("keeps Ahaa's sign-in address and excludes lifecycle actions", () => {
-  render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa", name: "Ahaa" })} actions={actions()} /></ul>);
+it("keeps Ahaa's sign-in address and manages it like any business (suspend, then restore or delete)", () => {
+  const { unmount } = render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa", name: "Ahaa" })} actions={actions()} /></ul>);
   expect(screen.getByRole("link", { name: "Open business sign-in" })).toHaveAttribute("href", "https://business.example/aaha");
-  expect(screen.queryByRole("button", { name: /delete|suspend|restore/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Suspend business" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete business" })).not.toBeInTheDocument();
+  unmount();
+  render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa", name: "Ahaa", status: "suspended" })} actions={actions()} /></ul>);
+  expect(screen.getByRole("button", { name: "Restore access" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete business" })).toBeInTheDocument();
 });
 
-it("offers Cancel setup for a setup that already has an invitation, and nothing for Ahaa", () => {
+it("offers Cancel setup for a setup that already has an invitation", () => {
   render(<ul><BusinessCard business={served(businessWithInvitation(pendingInvitation))} actions={actions()} /></ul>);
   expect(screen.getByRole("button", { name: "Cancel setup" })).toBeInTheDocument();
-  render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa" })} actions={actions()} /></ul>);
-  expect(screen.queryAllByRole("button", { name: /Suspend business/ })).toHaveLength(0);
 });
 
 it("waits to offer Cancel setup while invitation status is unknown", () => {
   render(<ul><BusinessCard business={served(businessWithInvitation(null))} actions={actions({ invitationStatusUnknown: true })} /></ul>);
   expect(screen.queryByRole("button", { name: "Cancel setup" })).not.toBeInTheDocument();
+});
+
+it("offers Delete business only once a business is suspended", () => {
+  const onLifecycle = vi.fn();
+  const suspended = served({ ...activeBusiness, status: "suspended" } as const);
+  const { unmount } = render(<ul><BusinessCard business={activeBusiness} actions={actions({ onLifecycle })} /></ul>);
+  expect(screen.queryByRole("button", { name: "Delete business" })).not.toBeInTheDocument();
+  unmount();
+  render(<ul><BusinessCard business={suspended} actions={actions({ onLifecycle })} /></ul>);
+  screen.getByRole("button", { name: "Delete business" }).click();
+  expect(onLifecycle).toHaveBeenCalledWith(suspended, "purge");
 });

@@ -18,38 +18,41 @@ const billing = (overrides: Record<string, unknown> = {}) => parseBilling([{ bus
   branches: [{ name: "Hub", hub: true, used: 1 }, { name: "North", hub: false, used: 8 }], ...overrides }]);
 const report = (overrides: Partial<UsageReport> = {}): UsageReport => ({ data: { usage: usage(), scans: { recent: [], lastSuccessAt: null, businesses: [] }, billing: billing(), generatedAt: "2026-11-25T12:00:00Z" }, loading: false, error: null, refresh: vi.fn(), ...overrides });
 
-it("shows platform totals, the scan trend and one compact row per business that opens its page", () => {
-  const onOpen = vi.fn();
-  render(<UsageView businesses={[business]} report={report()} onOpen={onOpen} />);
+it("shows platform totals, the scan trend and one compact row per business that opens its AI scanning here", () => {
+  render(<UsageView businesses={[business]} report={report()} canManageScans />);
   expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI scans this month9");
   expect(screen.getByRole("table", { name: "AI scans per month across all businesses" })).toHaveTextContent("Nov 20269");
   const row = within(screen.getByRole("region", { name: "By business" })).getAllByRole("row")[1];
   expect(row).toHaveTextContent("9 / 10");
   expect(row).toHaveTextContent("4/5");
   expect(row).toHaveTextContent("Watch");
-  // Detailed cards and scan controls live on the business page, not here.
+  expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI charges this monthCA$0.60Successful scans");
+  expect(row).toHaveTextContent("CA$0.60");
+  // Scan controls are in the business's view, within Usage (not the business page).
   expect(screen.queryByRole("button", { name: /limit and price/ })).not.toBeInTheDocument();
   expect(screen.queryByText("Catering")).not.toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "Spice Route" }));
-  expect(onOpen).toHaveBeenCalledWith(business);
-  expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI charges this monthCA$0.60Successful scans");
-  expect(row).toHaveTextContent("CA$0.60");
+  expect(screen.getByRole("heading", { name: "Spice Route" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "AI scans per month" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Set limit and price for Spice Route" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "All businesses" }));
+  expect(screen.getByRole("region", { name: "By business" })).toBeVisible();
 });
 
 it("says when charges could not be loaded", () => {
   const data = { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" };
-  render(<UsageView businesses={[business]} report={report({ data: { ...data, billing: null } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { ...data, billing: null } })} />);
   expect(screen.getByRole("region", { name: "Usage summary" })).toHaveTextContent("AI charges this month—Could not be loaded");
 });
 
 it("shows scanning that is switched off", () => {
-  render(<UsageView businesses={[business]} report={report({ data: { usage: usage({ enabled: false, this_month: 0 }), generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage({ enabled: false, this_month: 0 }), generatedAt: "2026-11-25T12:00:00Z" } })} />);
   expect(within(screen.getByRole("region", { name: "By business" })).getAllByRole("row")[1]).toHaveTextContent("Off");
 });
 
 it("shows an error with retry when usage is unavailable", () => {
   const refresh = vi.fn();
-  render(<UsageView businesses={[business]} report={report({ data: null, error: "Usage is not available yet.", refresh })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: null, error: "Usage is not available yet.", refresh })} />);
   expect(screen.getByText("Usage is not available yet.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(refresh).toHaveBeenCalled();
@@ -61,7 +64,7 @@ it("shows an outage banner and failed scans per business", () => {
     last_success_at: "2026-11-24T12:00:00Z",
     businesses: [{ business_id: business.id, succeeded: 8, failed: 3, refunded: 3, problems_in_row: 3, last_failure_at: "2026-11-25T11:00:00Z", last_failure_reason: "key_rejected" }],
   });
-  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans, generatedAt: "2026-11-25T12:00:00Z" } })} />);
   const alert = screen.getByRole("alert");
   expect(alert).toHaveTextContent("AI scanning is down: LlamaIndex rejected the key");
   expect(alert).toHaveTextContent("3 failed attempts in a row");
@@ -71,14 +74,14 @@ it("shows an outage banner and failed scans per business", () => {
 });
 
 it("says so when scan failures could not be loaded instead of looking healthy", () => {
-  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), scans: null, generatedAt: "2026-11-25T12:00:00Z" } })} />);
   expect(screen.getByText(/Scan failures could not be loaded/)).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("shows the LlamaIndex credits left against what businesses are allowed to scan", () => {
   const credits = parseScannerCredits({ granted: 10000, remaining: 9944, resetsAt: "2027-01-04T16:00:00Z", plan: "free_v2" });
-  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} />);
   const panel = screen.getByRole("region", { name: "AI scanner credits (LlamaIndex)" });
   expect(panel).toHaveTextContent("Credits left9,944of 10,000 this period");
   expect(panel).toHaveTextContent("Scans left, at least621");
@@ -89,9 +92,9 @@ it("shows the LlamaIndex credits left against what businesses are allowed to sca
 
 it("warns when business allowances exceed the monthly credits, and says when credits could not be loaded", () => {
   const credits = parseScannerCredits({ granted: 100, remaining: 100, resetsAt: null, plan: "" });
-  const { unmount } = render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  const { unmount } = render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits, generatedAt: "2026-11-25T12:00:00Z" } })} />);
   expect(screen.getByRole("region", { name: "AI scanner credits (LlamaIndex)" })).toHaveTextContent("more credits than the plan gives each month");
   unmount();
-  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits: null, generatedAt: "2026-11-25T12:00:00Z" } })} onOpen={vi.fn()} />);
+  render(<UsageView businesses={[business]} report={report({ data: { usage: usage(), credits: null, generatedAt: "2026-11-25T12:00:00Z" } })} />);
   expect(screen.getByText(/Credits could not be loaded right now/)).toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { combinedInvoice as details } from "@tests/mocks/fixtures";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WeeklyInvoiceList } from "@/features/billing/components/WeeklyInvoiceList";
@@ -89,11 +89,22 @@ it("asks before sending and does not send when cancelled", async () => {
   await userEvent.click(send);
   expect(screen.getByRole("dialog",{name:"Send invoice?"})).toBeVisible();
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Cancel"}));
-  expect(db.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
   await userEvent.click(send);
-  db.rpc.mockReturnValue(queryResult(null));
+  vi.mocked(fetch).mockResolvedValue(Response.json({sentAt:"2026-10-12T12:00:00Z",emailed:2,emailIssue:null}));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Send invoice"}));
-  await waitFor(()=>expect(db.rpc).toHaveBeenCalledWith("send_weekly_invoice",{p_invoice_id:"combined"}));
+  await waitFor(()=>expect(fetch).toHaveBeenCalledWith("/api/invoices/combined/combined/send",expect.objectContaining({method:"POST"})));
+  // The server emails the branch managers with the PDF; the admin is told how many.
+  expect(await screen.findByText("Invoice sent. Emailed to 2 branch managers with the PDF.")).toBeVisible();
+});
+
+it("says when the invoice was sent but email is not set up", async () => {
+  db.from.mockReturnValue(queryResult([{...details,id:"combined",sent_revision:null,needs_sending:true,payment_status:"UNPAID",locations:branch,orders:[{...order,final_total_amount:50}]}],null,1));
+  vi.mocked(fetch).mockResolvedValue(Response.json({sentAt:"2026-10-12T12:00:00Z",emailed:0,emailIssue:"not_configured"}));
+  render(<WeeklyInvoiceList filters={{branchId:"",startDate:"",endDate:""}} mode="all"/>);
+  await userEvent.click(await screen.findByRole("button",{name:"Send WK-COMBINED"}));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Send invoice"}));
+  expect(await screen.findByText("Invoice sent. Email is not set up yet, so the branch sees it in the app only.")).toBeVisible();
 });
 
 it("shows a disabled sent icon for sent invoices", async () => {
@@ -137,7 +148,7 @@ it.each([390,768,1024,1280,1439])("keeps payment and invoice actions available i
 
 it("shows the send error when publishing fails", async () => {
   db.from.mockReturnValue(queryResult([{...details,id:"combined",sent_revision:null,needs_sending:true,payment_status:"UNPAID",locations:branch,orders:[{...order,final_total_amount:50}]}],null,1));
-  db.rpc.mockReturnValue(queryResult(null,{message:"Unable to publish"}));
+  vi.mocked(fetch).mockResolvedValue(Response.json({error:"Unable to publish"},{status:409}));
   render(<WeeklyInvoiceList filters={{branchId:"",startDate:"",endDate:""}} mode="all"/>);
   await userEvent.click(await screen.findByRole("button",{name:"Send WK-COMBINED"}));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Send invoice"}));

@@ -6,13 +6,24 @@ export const DIRECTORY_LIMIT = 100;
 /**
  * The one lifecycle action a business offers, decided on the server and shown by the console:
  * - still in setup (not activated): "delete" (Cancel setup) — the database still refuses if records exist;
- * - activated: "suspend" when active, "restore" when suspended;
- * - the founding business (Ahaa) is protected from both.
+ * - activated: "suspend" when active, "restore" when suspended (Ahaa included, like any business).
  */
 export function lifecycleActionFor(business: { slug: string; status: string; isolation_ready: boolean }): BusinessLifecycleAction | null {
-  if (["ahaa", "aaha"].includes(business.slug)) return null;
-  if (!business.isolation_ready) return business.status === "provisioning" ? "delete" : null;
+  // "Cancel setup" never applies to Ahaa (it was never in setup here; the database refuses it too).
+  if (!business.isolation_ready) return business.status === "provisioning" && !["ahaa", "aaha"].includes(business.slug) ? "delete" : null;
   if (business.status === "active") return "suspend";
   if (business.status === "suspended") return "restore";
   return null;
 }
+
+/**
+ * Whether a business can be deleted with all its data: only once suspended (Ahaa included).
+ * (A business still in setup is removed with "Cancel setup" instead.)
+ */
+export function canDeleteBusiness(business: { slug: string; status: string }): boolean {
+  return business.status === "suspended";
+}
+
+/** Deleting with all data asks for the business name typed back; spacing and letter case do not matter. */
+export const deleteConfirmed = (name: string, typed: unknown) =>
+  typeof typed === "string" && typed.trim().replace(/\s+/g, " ").toLowerCase() === name.trim().replace(/\s+/g, " ").toLowerCase();

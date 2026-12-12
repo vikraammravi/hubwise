@@ -2,6 +2,8 @@ import type { ActivityEvent } from "./activity";
 import type { BusinessUsage } from "./usage-model";
 import type { BusinessBilling, ScannerCredits } from "./billing-model";
 import type { ScanReport } from "./scan-health";
+import type { EmailTemplateContent, EmailTemplateKind } from "./email-templates";
+import { parseBusinessEmailDetail, type BusinessEmailDetail, type EmailStatus, type SendingDomainState } from "./email-model";
 export type OwnerInvitationState = "issued" | "processing" | "completed" | "revoked";
 export type OwnerInvitation = { name: string; email: string; state: OwnerInvitationState; created_at: string; expires_at: string; completed_at: string | null };
 import type { InvoiceContact } from "@/features/workspaces/branding-model";
@@ -9,9 +11,12 @@ export type { InvoiceContact };
 export type BusinessBranding = { display_name: string | null; accent: string | null; logo_url: string | null };
 export type PlatformBusiness = { id: string; name: string; slug: string; status: "provisioning" | "active" | "suspended"; isolation_ready: boolean; owner_assigned: boolean; created_at: string; invitation?: OwnerInvitation | null; branding?: BusinessBranding | null; invoice_contact?: InvoiceContact | null;
   /** Lifecycle action the server allows for this business (Cancel setup, suspend or restore). */
-  lifecycle?: BusinessLifecycleAction | null };
+  lifecycle?: BusinessLifecycleAction | null;
+  /** Whether the server allows deleting it with all its data (a suspended business, never Ahaa). */
+  deletable?: boolean };
 export type PlatformDirectory = { businesses: PlatformBusiness[]; invitationsUnavailable: boolean };
-export type BusinessLifecycleAction = "delete" | "suspend" | "restore";
+/** "delete" cancels a setup; "purge" deletes a suspended business with all its data. */
+export type BusinessLifecycleAction = "delete" | "purge" | "suspend" | "restore";
 
 async function send<T>(url: string, init: RequestInit, fallback: string): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init });
@@ -32,9 +37,9 @@ export async function registerBusiness(name: string, slug: string): Promise<void
 export async function activateBusiness(businessId: string): Promise<void> {
   await send(`${businessPath(businessId)}/activate`, { method: "POST" }, "Unable to activate business.");
 }
-export async function changeBusinessLifecycle(businessId: string, action: BusinessLifecycleAction): Promise<void> {
-  await send(businessPath(businessId), action === "delete"
-    ? { method: "DELETE" }
+export async function changeBusinessLifecycle(businessId: string, action: BusinessLifecycleAction, confirmName?: string): Promise<void> {
+  await send(businessPath(businessId), action === "delete" ? { method: "DELETE" }
+    : action === "purge" ? { method: "DELETE", headers: json, body: JSON.stringify({ confirmName }) }
     : { method: "PATCH", headers: json, body: JSON.stringify({ action }) }, "Unable to change the business.");
 }
 export async function assignBusinessOwner(businessId: string, email: string): Promise<void> {
@@ -103,4 +108,57 @@ export async function updateBusinessAiScan(businessId: string, values: { enabled
 export async function fetchBusinessActivity(businessId: string, signal: AbortSignal): Promise<ActivityEvent[]> {
   const result = await send<{ events: ActivityEvent[] }>(`${businessPath(businessId)}/activity`, { signal }, "Unable to load activity.");
   return result.events;
+}
+
+/** Email setup, today's sends against the cap and the last 7 days, for the console's Email section. */
+export async function fetchEmailStatus(signal: AbortSignal): Promise<EmailStatus> {
+  return (await send<{ email: EmailStatus }>("/api/platform/email", { signal }, "Unable to load email status.")).email;
+}
+
+/** A change to a sending domain returns the owner's domain (with its DNS records) and the refreshed email status. */
+export type DomainChange = { email: EmailStatus; domain: SendingDomainState | null };
+/** Whose domain: a business id, or null for Hubwise. */
+type DomainOwner = string | null;
+const domainPath = "/api/platform/email/domain";
+const ownerBody = (owner: DomainOwner, values: Record<string, unknown> = {}) => JSON.stringify(owner ? { ...values, businessId: owner } : values);
+
+/** One business's emails per day, recent delivery issues and its sending domain with live DNS records. */
+export async function fetchBusinessEmail(businessId: string, signal?: AbortSignal): Promise<BusinessEmailDetail> {
+  const result = await send<{ detail: unknown }>(`/api/platform/email/business?business=${encodeURIComponent(businessId)}`, { signal }, "Unable to load this business's email.");
+  const detail = parseBusinessEmailDetail(result.detail);
+  if (!detail) throw new Error("Unable to load this business's email.");
+  return detail;
+}
+/** Registers a sending domain; the reply lists the DNS records to add. */
+export async function addEmailDomain(owner: DomainOwner, domain: string): Promise<DomainChange> {
+  return send<DomainChange>(domainPath, { method: "POST", headers: json, body: ownerBody(owner, { domain }) }, "Unable to add the domain.");
+}
+/** Removes the domain from the email provider and the console. */
+export async function removeEmailDomain(owner: DomainOwner): Promise<DomainChange> {
+  return send<DomainChange>(domainPath, { method: "DELETE", headers: json, body: ownerBody(owner) }, "Unable to remove the domain.");
+}
+/** Asks the email provider to check the domain's DNS records now. */
+export async function verifyEmailDomain(owner: DomainOwner): Promise<DomainChange> {
+  return send<DomainChange>(`${domainPath}/verify`, { method: "POST", headers: json, body: ownerBody(owner) }, "Unable to check the domain.");
+}
+/** The address before @ that emails come from at a verified domain (such as its mailbox); null for notifications@. */
+export async function setEmailSender(owner: DomainOwner, local: string | null): Promise<DomainChange> {
+  return send<DomainChange>(`${domainPath}/sender`, { method: "POST", headers: json, body: ownerBody(owner, { local }) }, "Unable to save the from address.");
+}
+/** One kind of email for the chosen scope: its own saved words, and the default it falls back to (for a business). */
+export type EmailTemplateEntry = { kind: EmailTemplateKind; own: EmailTemplateContent | null; shared: EmailTemplateContent | null; updatedAt: string | null };
+const templatesPath = "/api/platform/email/templates";
+/** The templates of a business (null: the defaults for every business). */
+export async function fetchEmailTemplates(businessId: string | null, signal?: AbortSignal): Promise<EmailTemplateEntry[]> {
+  return (await send<{ templates: EmailTemplateEntry[] }>(`${templatesPath}${businessId ? `?business=${encodeURIComponent(businessId)}` : ""}`, { signal }, "Unable to load the email templates.")).templates;
+}
+export async function saveEmailTemplate(businessId: string | null, kind: EmailTemplateKind, content: EmailTemplateContent): Promise<EmailTemplateEntry[]> {
+  return (await send<{ templates: EmailTemplateEntry[] }>(templatesPath, { method: "POST", headers: json, body: JSON.stringify({ ...(businessId ? { businessId } : {}), kind, ...content }) }, "Unable to save the template.")).templates;
+}
+export async function resetEmailTemplate(businessId: string | null, kind: EmailTemplateKind): Promise<EmailTemplateEntry[]> {
+  return (await send<{ templates: EmailTemplateEntry[] }>(templatesPath, { method: "DELETE", headers: json, body: JSON.stringify({ ...(businessId ? { businessId } : {}), kind }) }, "Unable to reset the template.")).templates;
+}
+/** Where replies go when an email has no reply address of its own; empty clears it. */
+export async function setEmailReplyTo(replyTo: string): Promise<EmailStatus> {
+  return (await send<{ email: EmailStatus }>("/api/platform/email/settings", { method: "POST", headers: json, body: JSON.stringify({ replyTo }) }, "Unable to save the reply address.")).email;
 }

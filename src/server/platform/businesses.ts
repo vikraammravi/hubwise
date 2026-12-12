@@ -5,7 +5,8 @@ import { validBusinessId } from "@/features/workspaces/context";
 import { businessAddressIsReserved, hasBusinessSlugFormat } from "@/features/workspaces/business-address";
 import { invoiceContact } from "@/features/workspaces/branding-model";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { DIRECTORY_LIMIT, lifecycleActionFor } from "@/features/platform/lifecycle";
+import { canDeleteBusiness, deleteConfirmed, DIRECTORY_LIMIT, lifecycleActionFor } from "@/features/platform/lifecycle";
+import { releaseSendingDomain, sendingDomainOf } from "./email";
 
 const headers = { "Cache-Control": "private, no-store" };
 function failure(error: unknown) {
@@ -65,6 +66,7 @@ export async function listBusinesses() {
         // The server decides which lifecycle action applies; the console only shows it.
         // While an invitation is being redeemed, cancelling would strand the new admin: resolve it first.
         lifecycle: invitation?.state === "processing" ? null : lifecycleActionFor(business),
+        deletable: invitation?.state !== "processing" && canDeleteBusiness(business),
         owner_assigned: Array.isArray(business_memberships) && business_memberships.some(member => member.role === "CENTRAL_ADMIN"),
         invitation: invitation ? { name: invitation.name, email: invitation.email, state: invitation.state, created_at: invitation.created_at, expires_at: invitation.expires_at, completed_at: invitation.completed_at } : null,
       };
@@ -166,16 +168,54 @@ function checkLifecycleResult(error: { code: string } | null, conflict: string) 
 export async function deleteBusiness(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { session, id } = await lifecycleRequest(request, context);
-    const { data: business, error: lookupError } = await session.from("businesses").select("slug,status,isolation_ready").eq("id", id).maybeSingle();
+    const { data: business, error: lookupError } = await session.from("businesses").select("name,slug,status,isolation_ready").eq("id", id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!business) throw new PlatformAccessError("Business not found.", 404);
+    if (canDeleteBusiness(business)) return await deleteSuspendedBusiness(request, session, id, business.name);
+    // A delete-with-data request for a business that is no longer suspended (restored in another tab).
+    if (business.status !== "provisioning" && "confirmName" in await requestBody(request).catch(() => ({}))) throw new PlatformAccessError(DELETE_CONFLICT, 409);
     if (lifecycleActionFor(business) !== "delete") throw new PlatformAccessError(CANCEL_CONFLICT, 409);
-    // The database decides first; only after it deleted the business are its logos removed.
+    // Everything of the business goes with it. The database decides first (its rows, the email domain
+    // and AI scan settings included); only after it deleted the business are its logos and its sending
+    // domain at the email provider removed.
+    const domainId = await sendingDomainOf(session, id);
     const { error } = await session.rpc("platform_delete_business", { p_business_id: id });
     checkLifecycleResult(error, CANCEL_CONFLICT);
     await removeBusinessLogos(id);
+    await releaseSendingDomain(domainId);
     return Response.json({ deleted: true }, { headers });
   } catch (error) { return failure(error); }
+}
+
+/**
+ * Deletes a suspended business with all its data, once its name is typed back. The database removes
+ * every row in one transaction; then its receipt files, logos and sending domain are removed.
+ */
+async function deleteSuspendedBusiness(request: Request, session: Awaited<ReturnType<typeof platformSession>>, id: string, name: string) {
+  const body = await requestBody(request).catch(() => ({} as Record<string, unknown>));
+  if (!deleteConfirmed(name, body.confirmName)) throw new PlatformAccessError(`Type ${name} to confirm the delete.`, 400);
+  const domainId = await sendingDomainOf(session, id);
+  const { data, error } = await session.rpc("platform_delete_suspended_business", { p_business_id: id });
+  checkLifecycleResult(error, DELETE_CONFLICT);
+  await removeReceiptFiles(id, Array.isArray(data) ? data.filter((path): path is string => typeof path === "string") : []);
+  await removeBusinessLogos(id);
+  await releaseSendingDomain(domainId);
+  return Response.json({ deleted: true }, { headers });
+}
+
+const DELETE_CONFLICT = "This business cannot be deleted now: suspend it first, and resolve any admin invitation that is being finished.";
+
+/** Best-effort, like the logos: the business is already gone, so a leftover file is only unused. */
+async function removeReceiptFiles(businessId: string, paths: string[]) {
+  if (!paths.length) return;
+  // The rows are gone, so a failure logs the files left behind (private paths, server log only) for removal by hand.
+  const left: string[] = [];
+  const bucket = (() => { try { return createSupabaseAdmin().storage.from("purchase-receipts"); } catch { return null; } })();
+  for (let index = 0; index < paths.length; index += 100) {
+    const batch = paths.slice(index, index + 100);
+    try { if (!bucket || (await bucket.remove(batch)).error) left.push(...batch); } catch { left.push(...batch); }
+  }
+  if (left.length) console.error(`Deleted business ${businessId}: ${left.length} of ${paths.length} receipt files were not removed from purchase-receipts`, left);
 }
 
 export async function setBusinessAccess(request: Request, context: { params: Promise<{ id: string }> }) {

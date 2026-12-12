@@ -125,7 +125,8 @@ it("uses /superadmin as the operations entry and /hubwise as its sign-in", async
   vi.stubEnv("OPERATIONS_APP_ORIGIN", "https://operations.test");
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   expect((await proxy(new NextRequest("https://app.test/"))).headers.get("location")).toBe("https://app.test/superadmin");
-  for (const path of ["/hubwise", "/hubwise/forgot-password", "/hubwise/set-password?flow=reset", "/hubwise?reset=1"]) {
+  // The reset API serves both apps; the console answers only for console accounts.
+  for (const path of ["/hubwise", "/hubwise/forgot-password", "/hubwise/set-password?flow=reset", "/hubwise?reset=1", "/api/password-reset", "/api/password-reset/complete"]) {
     const response = await proxy(new NextRequest(`https://app.test${path}`));
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();

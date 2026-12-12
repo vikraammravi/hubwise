@@ -6,9 +6,12 @@ import { cn } from "@/lib/utils";
  * Each bar shows its value on hover; a visually hidden table carries the data for screen readers and
  * keyboard users. `limit` draws a dashed allowance line when it falls inside the scale.
  */
-export function MonthlyBars({ label, months, limit, height = 96, className }: {
+export function MonthlyBars({ label, months, limit, height = 96, className, labelOf = monthLabel, fullLabelOf, tickEvery = 1, unit = "Month" }: {
   label: string; months: { month: string; count: number }[]; limit?: number; height?: number; className?: string;
+  /** For other periods (e.g. days): the short axis label, the full label for screen readers, and which labels to show. */
+  labelOf?: (key: string) => string; fullLabelOf?: (key: string) => string; tickEvery?: number; unit?: string;
 }) {
+  const fullLabel = fullLabelOf ?? ((key: string) => `${monthLabel(key)} ${key.slice(0, 4)}`);
   const peak = Math.max(1, limit ?? 0, ...months.map(entry => entry.count));
   const showLimit = limit !== undefined && limit > 0;
   return <figure className={cn("min-w-0", className)}>
@@ -22,18 +25,18 @@ export function MonthlyBars({ label, months, limit, height = 96, className }: {
           <div className="w-full max-w-7 rounded-t-[4px] bg-primary/85 transition-colors group-hover:bg-primary"
             style={{ height: entry.count ? `max(2px, ${(entry.count / peak) * 100}%)` : 0 }} />
           <span className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm group-hover:block">
-            {monthLabel(entry.month)}: <span className="font-semibold tabular-nums">{entry.count}</span>
+            {labelOf(entry.month)}: <span className="font-semibold tabular-nums">{entry.count}</span>
           </span>
         </div>)}
       </div>
     </div>
     <div className="mt-1.5 flex gap-[2px]" aria-hidden>
-      {months.map(entry => <span key={entry.month} className="min-w-0 flex-1 text-center text-[10px] text-muted-foreground">{monthLabel(entry.month)}</span>)}
+      {months.map((entry, index) => <span key={entry.month} className="min-w-0 flex-1 whitespace-nowrap text-center text-[10px] text-muted-foreground">{(months.length - 1 - index) % tickEvery === 0 ? labelOf(entry.month) : ""}</span>)}
     </div>
     <div className="sr-only"><table>
       <caption>{label}</caption>
-      <thead><tr><th scope="col">Month</th><th scope="col">Count</th></tr></thead>
-      <tbody>{months.map(entry => <tr key={entry.month}><th scope="row">{monthLabel(entry.month)} {entry.month.slice(0, 4)}</th><td>{entry.count}</td></tr>)}</tbody>
+      <thead><tr><th scope="col">{unit}</th><th scope="col">Count</th></tr></thead>
+      <tbody>{months.map(entry => <tr key={entry.month}><th scope="row">{fullLabel(entry.month)}</th><td>{entry.count}</td></tr>)}</tbody>
     </table></div>
   </figure>;
 }

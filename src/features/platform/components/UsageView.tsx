@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/shared/Banner";
 import { LoadingState } from "@/components/shared/Spinner";
@@ -13,14 +13,24 @@ import { HealthBadge } from "./HealthBadge";
 import { ScanIssueBanner } from "./ScanIssueBanner";
 import { MonthlyBars } from "./MonthlyBars";
 import { BusinessName, Panel, StatTile } from "./ConsoleUi";
+import { BusinessScanView } from "./BusinessScanView";
+import { useReturnFocus } from "./useViewFocus";
 
 export type UsageReport = { data: { usage: BusinessUsage[]; scans?: ScanReport | null; billing?: BusinessBilling[] | null; credits?: ScannerCredits | null; generatedAt: string } | null; loading: boolean; error: string | null; refresh: (quiet?: boolean) => Promise<unknown> };
 
 /**
- * Platform-wide usage: totals, the AI scan trend and one compact row per business. Each business's
- * full detail (setup checklist, AI scanning controls, feature use) lives on its own page.
+ * Platform-wide usage: totals, the AI scan trend and one compact row per business. A business opens its AI
+ * scanning (scans per month, charges, limit and price) here, within Usage.
  */
-export function UsageView({ businesses, report, onOpen }: { businesses: PlatformBusiness[]; report: UsageReport; onOpen: (business: PlatformBusiness) => void }) {
+export function UsageView({ businesses, report, canManageScans = false, openId: controlledId, onOpenChange }: {
+  businesses: PlatformBusiness[]; report: UsageReport; canManageScans?: boolean;
+  /** The business whose AI scanning is open; controlled by the console so other pages can open it here. */
+  openId?: string | null; onOpenChange?: (id: string | null) => void;
+}) {
+  const [ownId, setOwnId] = useState<string | null>(null);
+  const openId = controlledId !== undefined ? controlledId : ownId;
+  const setOpenId = (id: string | null) => { if (controlledId === undefined) setOwnId(id); onOpenChange?.(id); };
+  useReturnFocus(openId);
   const now = report.data ? Date.parse(report.data.generatedAt) : 0;
   const rows = useMemo(() => {
     const byId = new Map((report.data?.usage ?? []).map(usage => [usage.businessId, usage]));
@@ -45,6 +55,9 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
 
   if (report.loading && !report.data) return <LoadingState label="Loading usage…" />;
   if (report.error && !report.data) return <Banner tone="danger">{report.error}<Button variant="ghost" onClick={() => void report.refresh()}>Retry</Button></Banner>;
+  const open = openId ? rows.find(row => row.business.id === openId) : undefined;
+  if (open) return <BusinessScanView business={open.business} usage={open.usage} scans={open.scans} billing={open.billing} now={now} canManage={canManageScans}
+    onBack={() => setOpenId(null)} onSaved={() => void report.refresh(true)} />;
 
   return <div className="space-y-6">
     <ScanIssueBanner scans={report.data?.scans} now={now} />
@@ -62,7 +75,7 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
       <div className="p-4 sm:p-5"><MonthlyBars label="AI scans per month across all businesses" months={totals.months} height={140} /></div>
     </Panel>
 
-    <Panel title="By business" description="Counts, dates and AI charges only. Open a business for its setup, scan limit and price, and feature use.">
+    <Panel title="By business" description="Counts, dates and AI charges only. Open a business for its AI scans per month, charges, and scan limit and price.">
       {rows.length ? <table className="w-full table-fixed text-sm">
         <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
           <tr>
@@ -76,21 +89,21 @@ export function UsageView({ businesses, report, onOpen }: { businesses: Platform
         </thead>
         <tbody className="divide-y">
           {rows.map(({ business, usage, scans, billing, health }) => <tr key={business.id}>
-            <td className="px-4 py-3 sm:px-5">
+            <td className="px-4 py-2.5 sm:px-5" data-opens={business.id}>
               <div className="flex min-w-0 items-center gap-2">
-                <BusinessName name={business.name} onOpen={() => onOpen(business)} className="min-w-0 font-medium" />
+                <BusinessName name={business.name} onOpen={() => setOpenId(business.id)} className="min-w-0 font-medium" />
                 <StatusPill status={business.status} />
               </div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">{health.label} · {lastSeen(usage.lastActivityAt, now).toLowerCase()}</p>
             </td>
-            <td className="hidden px-3 py-3 sm:table-cell"><HealthBadge health={health} /></td>
-            <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{usage.aiScan.enabled ? `${usage.aiScan.thisMonth} / ${usage.aiScan.monthlyLimit}` : "Off"}
+            <td className="hidden px-3 py-2.5 sm:table-cell"><HealthBadge health={health} /></td>
+            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-xs">{usage.aiScan.enabled ? `${usage.aiScan.thisMonth} / ${usage.aiScan.monthlyLimit}` : "Off"}
               <span className="block text-xs text-muted-foreground">{billing ? <>{formatCents(currentMonth(billing)?.chargeCents ?? 0)}<span className="sr-only"> charged this month</span></> : "Charge unknown"}</span>
               {!!scans?.failed && <span className="block text-xs font-medium text-red-700">{scans.failed} failed<span className="sr-only">{scans.lastFailureReason ? `, latest: ${SCAN_REASON_LABELS[scans.lastFailureReason]}` : ""}</span></span>}
             </td>
-            <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{usage.people.active7d}</td>
-            <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{setupProgress(usage).done}/{SETUP_STEPS.length}</td>
-            <td className="hidden whitespace-nowrap px-4 py-3 text-right text-xs text-muted-foreground sm:table-cell sm:px-5">{lastSeen(usage.lastActivityAt, now)}</td>
+            <td className="hidden px-3 py-2.5 text-right tabular-nums text-xs md:table-cell">{usage.people.active7d}</td>
+            <td className="hidden px-3 py-2.5 text-right tabular-nums text-xs md:table-cell">{setupProgress(usage).done}/{SETUP_STEPS.length}</td>
+            <td className="hidden whitespace-nowrap px-4 py-2.5 text-right text-xs text-muted-foreground sm:table-cell sm:px-5">{lastSeen(usage.lastActivityAt, now)}</td>
           </tr>)}
         </tbody>
       </table> : <p className="px-6 py-10 text-center text-sm text-muted-foreground">No businesses registered yet.</p>}

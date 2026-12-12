@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, History } from "lucide-react";
+import { ArrowLeft, ArrowRight, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/shared/Banner";
 import { LoadingState } from "@/components/shared/Spinner";
@@ -12,15 +12,12 @@ import { fetchBusinessActivity, type PlatformBusiness } from "../data";
 import { describeActivity, visibleActivity } from "../activity";
 import { businessHealth } from "../health";
 import { lastSeen } from "../usage-model";
-import { BusinessCard, StatusPill, type BusinessActions } from "./BusinessCard";
+import { BusinessActionButtons, SetupProgress, StatusPill, type BusinessActions } from "./BusinessCard";
 import { HealthBadge } from "./HealthBadge";
 import type { UsageReport } from "./UsageView";
 import { BusinessUsageCard } from "./BusinessUsageCard";
 import { Panel } from "./ConsoleUi";
 import { ScanIssueBanner } from "./ScanIssueBanner";
-import { ScanBillingPanel } from "./ScanBillingPanel";
-import { AiScanDialog, type AiScanTarget } from "./AiScanDialog";
-
 
 function ActivityTimeline({ businessId, now }: { businessId: string; now: number }) {
   const load = useCallback((signal: AbortSignal) => fetchBusinessActivity(businessId, signal), [businessId]);
@@ -43,12 +40,12 @@ function ActivityTimeline({ businessId, now }: { businessId: string; now: number
   </ol>;
 }
 
-/** Everything about one business on one page: health, setup and actions, usage, and its activity. */
-export function BusinessDetail({ business, report, actions, onBack, canManageScans }: {
-  business: PlatformBusiness; report: UsageReport; actions: BusinessActions; onBack: () => void; canManageScans: boolean;
+/** One business on one page: health, setup and its actions, usage and its activity. AI scanning and email are in their own tabs. */
+export function BusinessDetail({ business, report, actions, onBack, onOpenScans }: {
+  business: PlatformBusiness; report: UsageReport; actions: BusinessActions; onBack: () => void;
+  /** Opens this business's AI scanning under Usage (its limit, price and charges). */
+  onOpenScans?: () => void;
 }) {
-  const [managing, setManaging] = useState<AiScanTarget | null>(null);
-  const [notice, setNotice] = useState("");
   // The report's time keeps every figure consistent; without it, the time this page opened.
   const [openedAt] = useState(() => Date.now());
   const now = report.data ? Date.parse(report.data.generatedAt) : openedAt;
@@ -56,16 +53,11 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
   useEffect(() => { heading.current?.focus(); }, [business.id]);
   const usage = report.data?.usage.find(entry => entry.businessId === business.id);
   const scans = report.data?.scans?.businesses.find(entry => entry.businessId === business.id);
-  const billing = report.data?.billing?.find(entry => entry.businessId === business.id);
   const health = businessHealth(business, usage, now, scans);
-  // Without the current price only the switch and limit can be changed; the price is kept.
-  const manage = canManageScans && business.status !== "provisioning" && usage
-    ? () => setManaging({ businessId: business.id, name: business.name, scan: usage.aiScan, priceCents: billing?.priceCents }) : undefined;
   const address = businessEntryPath(business.slug) ?? `/${business.slug}`;
 
   return <div className="space-y-6">
     <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2"><ArrowLeft className="size-4" />All businesses</Button>
-    {notice && <Banner tone="success">{notice}</Banner>}
 
     <section aria-label="Business summary" className="rounded-xl border bg-card p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -82,27 +74,22 @@ export function BusinessDetail({ business, report, actions, onBack, canManageSca
       <ul aria-label="Health reasons" className="mt-3 flex flex-wrap gap-2">
         {health.reasons.map(reason => <li key={reason} className="rounded-md bg-muted px-2 py-1 text-xs">{reason}</li>)}
       </ul>
+      {business.status === "provisioning" && <div className="mt-3"><SetupProgress business={business} actions={actions} /></div>}
+      <BusinessActionButtons business={business} actions={actions} className="mt-4 border-t pt-4" />
     </section>
 
     {report.data && !report.data.scans && <ScanIssueBanner scans={null} now={now} />}
-    <Panel title="Setup and actions" description="Admin, activation, branding and access.">
-      <ul><BusinessCard business={business} actions={{ ...actions, onOpen: undefined }} /></ul>
-    </Panel>
 
-    <Panel title="Usage" description="Setup, people and features. Counts and dates only, never sales amounts or customer records.">
+    <Panel title="Usage" description="Setup, people and features. Counts and dates only, never sales amounts or customer records."
+      action={onOpenScans && business.status !== "provisioning" && <Button variant="outline" size="sm" onClick={onOpenScans}>AI scanning<ArrowRight className="size-3.5" /></Button>}>
       {report.loading && !report.data ? <LoadingState label="Loading usage…" />
         : usage ? <BusinessUsageCard business={business} usage={usage} now={now} />
         : <p className="px-5 py-8 text-center text-sm text-muted-foreground">{report.error ?? "No usage recorded yet."}</p>}
     </Panel>
 
-    {usage && business.status !== "provisioning" && <ScanBillingPanel usage={usage} scans={scans} billing={billing} name={business.name} now={now} onManage={manage} />}
-
     <Panel title="Activity" description="Who changed what, newest first.">
       <div className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground sm:px-5"><History aria-hidden className="size-3.5" />Registration, admin, access, branding, invoice details and AI scanning changes</div>
       <ActivityTimeline key={business.id} businessId={business.id} now={now} />
     </Panel>
-
-    <AiScanDialog target={managing} onClose={() => setManaging(null)}
-      onSaved={() => { setManaging(null); setNotice(`AI scanning updated for ${business.name}.`); void report.refresh(true); }} />
   </div>;
 }

@@ -46,7 +46,7 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(url);
     }
     const allowed = pathname === "/superadmin" || pathname.startsWith("/superadmin/") || isPlatformApi
-      || [PLATFORM_SIGN_IN, platformAuthPath("forgot-password"), platformAuthPath("set-password"), "/auth/confirm"].includes(pathname);
+      || [PLATFORM_SIGN_IN, platformAuthPath("forgot-password"), platformAuthPath("set-password"), "/auth/confirm", "/api/password-reset", "/api/password-reset/complete"].includes(pathname);
     if (!allowed) return notFound();
   } else if (isPlatformApi || pathname === "/superadmin" || pathname.startsWith("/superadmin/") || (isLogin && next === "/superadmin")
     || pathname === PLATFORM_SIGN_IN || pathname.startsWith(`${PLATFORM_SIGN_IN}/`)) {

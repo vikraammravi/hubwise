@@ -2,7 +2,7 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InvoiceActions } from "@/features/billing/components/InvoiceActions";
-import { fetchCombinedInvoices, sendCombinedInvoice, undoCombinedInvoice, type InvoiceRow } from "@/features/billing/data";
+import { fetchCombinedInvoices, invoiceEmailNotice, sendCombinedInvoice, undoCombinedInvoice, type InvoiceRow } from "@/features/billing/data";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Pencil, Send, Trash2 } from "lucide-react";
 import { CombinedInvoiceOrders, CombinedInvoiceOrderRows } from "@/features/billing/components/CombinedInvoiceOrders";
@@ -24,14 +24,15 @@ export function WeeklyInvoiceList({ filters, mode, isAdmin = true }: { filters: 
   const [expanded,setExpanded]=useState<Record<string,boolean>>({});
   const [sending,setSending]=useState<string|null>(null);
   const [sendError,setSendError]=useState<string|null>(null);
+  const [sendNotice,setSendNotice]=useState<ReturnType<typeof invoiceEmailNotice>>(null);
   const [page,setPage]=useState(0);
   const {branchId,startDate,endDate}=filters;
   const load=useCallback(async(signal:AbortSignal)=>{
     return fetchCombinedInvoices({branchId,startDate,endDate},mode,isAdmin,page,signal);
   },[branchId,startDate,endDate,mode,page,isAdmin]);
   const {data,loading,error,refresh}=useAsyncData(load,{pollInterval:POLL_INTERVAL});
-  async function send(id:string){setSending(id);setSendError(null);try{await sendCombinedInvoice(id);await refresh(true);}catch(error){setSendError(error instanceof Error?error.message:"Unable to send invoice.");}finally{setSending(null);}}
-  async function undo(id:string){setSending(id);setSendError(null);try{await undoCombinedInvoice(id);await refresh(true);}catch(error){setSendError(error instanceof Error?error.message:"Unable to undo invoice.");}finally{setSending(null);}}
+  async function send(id:string){setSending(id);setSendError(null);setSendNotice(null);try{setSendNotice(invoiceEmailNotice(await sendCombinedInvoice(id)));await refresh(true);}catch(error){setSendError(error instanceof Error?error.message:"Unable to send invoice.");}finally{setSending(null);}}
+  async function undo(id:string){setSending(id);setSendError(null);setSendNotice(null);try{await undoCombinedInvoice(id);await refresh(true);}catch(error){setSendError(error instanceof Error?error.message:"Unable to undo invoice.");}finally{setSending(null);}}
   function invoiceActions(invoice: WeeklyInvoice) {
     const canEdit = !invoice.sent_at;
     const canUndo = canEdit && invoice.payment_status !== "PAID";
@@ -62,5 +63,5 @@ export function WeeklyInvoiceList({ filters, mode, isAdmin = true }: { filters: 
     ...(!isAdmin ? [{key:"view",header:"",render:(invoice:InvoiceRow)=><InvoiceActions id={invoice.id} kind="combined"/>}] : []),
     ...(isAdmin ? [{key:"actions", cardSpan:2 as const,header:"Actions",className:"lg:w-px lg:whitespace-nowrap",render:invoiceActions}] : []),
   ];
-  return <div className="space-y-3">{(error||sendError)&&<Banner tone="danger">{error||sendError}</Banner>}<DataTable wideCompact showRowAction={false} tableClassName="[&_th]:px-2 [&_td]:px-2" data={data?.rows??null} columns={columns} loading={loading} rowKey={(invoice)=>invoice.id} onRowClick={invoice=>setExpanded(previous=>({...previous,[invoice.id]:!previous[invoice.id]}))} expandedContent={invoice=>expanded[invoice.id]?<CombinedInvoiceOrders orders={invoiceSummaryOrders(invoice,isAdmin)} isAdmin={isAdmin} canEdit={isAdmin&&!invoice.sent_at}/>:null} expandedRows={invoice=>expanded[invoice.id]?<CombinedInvoiceOrderRows orders={invoiceSummaryOrders(invoice,isAdmin)} isAdmin={isAdmin} canEdit={isAdmin&&!invoice.sent_at}/>:null} rowClassName={(invoice)=>isAdmin&&!invoice.needs_sending?"bg-muted/70 text-muted-foreground":undefined} emptyTitle={isAdmin?"No combined invoices yet":"No invoices sent yet"}/><Pagination page={data?.page??page} pageSize={PAGE_SIZE} count={data?.count??0} busy={loading} onChange={setPage}/></div>;
+  return <div className="space-y-3">{(error||sendError)&&<Banner tone="danger">{error||sendError}</Banner>}{sendNotice&&<Banner tone={sendNotice.tone}>{sendNotice.text}</Banner>}<DataTable wideCompact showRowAction={false} tableClassName="[&_th]:px-2 [&_td]:px-2" data={data?.rows??null} columns={columns} loading={loading} rowKey={(invoice)=>invoice.id} onRowClick={invoice=>setExpanded(previous=>({...previous,[invoice.id]:!previous[invoice.id]}))} expandedContent={invoice=>expanded[invoice.id]?<CombinedInvoiceOrders orders={invoiceSummaryOrders(invoice,isAdmin)} isAdmin={isAdmin} canEdit={isAdmin&&!invoice.sent_at}/>:null} expandedRows={invoice=>expanded[invoice.id]?<CombinedInvoiceOrderRows orders={invoiceSummaryOrders(invoice,isAdmin)} isAdmin={isAdmin} canEdit={isAdmin&&!invoice.sent_at}/>:null} rowClassName={(invoice)=>isAdmin&&!invoice.needs_sending?"bg-muted/70 text-muted-foreground":undefined} emptyTitle={isAdmin?"No combined invoices yet":"No invoices sent yet"}/><Pagination page={data?.page??page} pageSize={PAGE_SIZE} count={data?.count??0} busy={loading} onChange={setPage}/></div>;
 }
