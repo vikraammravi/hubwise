@@ -42,6 +42,8 @@ export function safeSenderName(name: string) {
 export async function sendEmail(message: EmailMessage, sender?: string | null): Promise<EmailResult> {
   const config = emailConfig(sender);
   if (!config) return { ok: false, provider: emailProviderName(), reason: "not_configured" };
-  if (!validEmailAddress(message.to) || (message.replyTo && !validEmailAddress(message.replyTo))) return { ok: false, provider: config.provider, reason: "rejected" };
-  return sendWithResend(config, { ...message, fromName: safeSenderName(message.fromName) });
+  if (!validEmailAddress(message.to)) return { ok: false, provider: config.provider, reason: "rejected" };
+  // A reply address this check does not accept is left off rather than stopping the email.
+  const replyTo = message.replyTo && validEmailAddress(message.replyTo) ? message.replyTo : null;
+  return sendWithResend(config, { ...message, replyTo, fromName: safeSenderName(message.fromName) });
 }

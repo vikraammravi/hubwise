@@ -9,8 +9,9 @@ const reservedAddresses = new Set([
 const ahaaSlug = "ahaa";
 const ahaaAddress = "aaha";
 
+/** Names no new business may take: the app's own routes, and Ahaa's slug and address even after Ahaa is deleted. */
 export function businessAddressIsReserved(slug: string): boolean {
-  return reservedAddresses.has(slug) || slug === ahaaAddress;
+  return reservedAddresses.has(slug) || slug === ahaaAddress || slug === ahaaSlug;
 }
 
 export function hasBusinessSlugFormat(slug: string): boolean {

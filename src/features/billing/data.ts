@@ -19,7 +19,7 @@ export async function fetchCombinedInvoices(filters:InvoiceFilters,mode:"all"|"s
     if(page>lastPage(total)) return fetchCombinedInvoices(filters,mode,isAdmin,lastPage(total),signal);
     return {rows:(data??[]) as unknown as InvoiceRow[],count:total,page};
 }
-export type InvoiceEmailIssue="not_configured"|"no_recipients"|"partial"|"failed"|null;
+export type InvoiceEmailIssue="not_configured"|"no_recipients"|"daily_cap"|"partial"|"failed"|null;
 export type InvoiceSendResult={sentAt:string;emailed:number;emailIssue:InvoiceEmailIssue};
 /** Sends a combined invoice to its branch; the server also emails it, with the PDF, to the branch managers. */
 export async function sendCombinedInvoice(id:string):Promise<InvoiceSendResult>{
@@ -34,8 +34,11 @@ export function invoiceEmailNotice(result:InvoiceSendResult):{tone:"success"|"wa
   const text={
     not_configured:"Invoice sent. Email is not set up yet, so the branch sees it in the app only.",
     no_recipients:"Invoice sent. The branch has no active manager to email; they see it in the app.",
-    partial:`Invoice sent. Emailed to ${result.emailed} branch manager${result.emailed===1?"":"s"}; some emails could not be delivered.`,
-    failed:"Invoice sent. The email could not be delivered; the branch sees it in the app.",
+    daily_cap:result.emailed
+      ?`Invoice sent. Emailed to ${result.emailed} branch manager${result.emailed===1?"":"s"}; today's email limit was reached before the rest. The branch sees it in the app.`
+      :"Invoice sent. Today's email limit was reached, so no email went out; the branch sees it in the app.",
+    partial:`Invoice sent. Emailed to ${result.emailed} branch manager${result.emailed===1?"":"s"}; the email service did not accept the rest.`,
+    failed:"Invoice sent. The email service did not accept the email or could not be reached; the branch sees it in the app.",
   }[result.emailIssue];
   return {tone:"warn",text};
 }

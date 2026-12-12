@@ -17,8 +17,11 @@ const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Why branch managers did not all get the invoice by email. The invoice itself is sent either way. */
-export type InvoiceEmailIssue = "not_configured" | "no_recipients" | "partial" | "failed" | null;
+/**
+ * Why branch managers did not all get the invoice by email. The invoice itself is sent either way.
+ * daily_cap: today's email limit was reached; partial/failed: the email service refused or could not be reached.
+ */
+export type InvoiceEmailIssue = "not_configured" | "no_recipients" | "daily_cap" | "partial" | "failed" | null;
 
 import type { Business } from "@/features/workspaces/context";
 type Database = Awaited<ReturnType<typeof createSupabaseServer>>;
@@ -54,9 +57,9 @@ async function emailBranchManagers(db: Database, business: Business, invoiceId: 
     attachments: [{ filename: `${invoice.number}.pdf`, content: pdf, contentType: "application/pdf" }],
   } }, admin)));
   const emailed = results.filter(result => result.ok).length;
-  const notConfigured = results.some(result => !result.ok && result.reason === "not_configured");
   if (emailed === recipients.length) return { emailed, emailIssue: null };
-  return { emailed, emailIssue: notConfigured ? "not_configured" : emailed ? "partial" : "failed" };
+  const reasons = new Set(results.flatMap(result => result.ok ? [] : [result.reason]));
+  return { emailed, emailIssue: reasons.has("not_configured") ? "not_configured" : reasons.has("daily_cap") ? "daily_cap" : emailed ? "partial" : "failed" };
 }
 
 /**
@@ -81,15 +84,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ kin
   // A tab still showing another business must not send this one's invoice.
   const expected = request.headers.get(BUSINESS_API_HEADER);
   if (business && expected && expected !== business.id) return reply({ error: "Workspace changed. Reload before continuing." }, 409);
-  let lookup = db.from("weekly_invoices").select("location_id,revision,sent_revision").eq("id", id);
+  let lookup = db.from("weekly_invoices").select("location_id").eq("id", id);
   if (business) lookup = lookup.eq("business_id", business.id);
   const before = await lookup.maybeSingle();
   if (before.error || !before.data) return reply({ error: "Invoice not found." }, 404);
-  const alreadySent = before.data.sent_revision === before.data.revision;
-  const sent = await db.rpc("send_weekly_invoice", { p_invoice_id: id });
+  // The database says whether this call sent the version (read under its locks), so two overlapping
+  // sends email the managers once.
+  const sent = await db.rpc("send_weekly_invoice_reporting", { p_invoice_id: id });
   if (sent.error) return reply({ error: sent.error.message }, 409);
-  const sentAt = sent.data as string;
-  if (alreadySent) return reply({ sentAt, emailed: 0, emailIssue: null });
+  const outcome = sent.data as { sent_at?: unknown; published?: unknown } | null;
+  const sentAt = typeof outcome?.sent_at === "string" ? outcome.sent_at : "";
+  if (outcome?.published !== true) return reply({ sentAt, emailed: 0, emailIssue: null });
   // Without business workspaces there is no business to send from: the invoice is sent in the app only.
   if (!business) return reply({ sentAt, emailed: 0, emailIssue: "not_configured" satisfies InvoiceEmailIssue });
   const origin = linkOrigin(request);

@@ -1,7 +1,7 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { emailConfig, emailProviderName, sendEmail, type EmailFailure, type EmailMessage } from "@/server/infrastructure/email/email";
+import { keyedHash } from "@/server/infrastructure/keyed-hash";
 import { chosenSender, DOMAIN_SENDER, platformReplyTo } from "./sender";
 
 export type EmailKind = "password_reset" | "password_changed" | "invoice_sent" | "test";
@@ -13,8 +13,8 @@ export function emailDailyCap() {
   const value = Number(process.env.EMAIL_DAILY_CAP);
   return Number.isInteger(value) && value > 0 && value <= 10000 ? value : 80;
 }
-/** Addresses are never stored: only this hash, for per-address limits. */
-export const recipientHash = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+/** Addresses are never stored: only this keyed fingerprint, for per-address counts. */
+export const recipientHash = (email: string) => keyedHash("email-recipient", email.trim().toLowerCase());
 
 /** Start of today in Toronto, the same day the console summary counts. */
 export function torontoDayStart(now = new Date()) {
@@ -30,10 +30,22 @@ async function record(admin: Admin, row: { kind: EmailKind; business_id: string 
   if (error) console.error("Email log write failed", error.code ?? "unknown");
 }
 
-/** Password emails may use at most this share of the day, so invoices keep the rest. Override with EMAIL_PASSWORD_DAILY_CAP. */
+/**
+ * The day's share kept for password emails: they may use at most this much, and other emails can never use it,
+ * so a busy invoice day cannot stop password resets. Override with EMAIL_PASSWORD_DAILY_CAP.
+ */
 export function passwordEmailDailyCap() {
   const value = Number(process.env.EMAIL_PASSWORD_DAILY_CAP);
-  return Number.isInteger(value) && value >= 0 && value <= emailDailyCap() ? value : Math.floor(emailDailyCap() / 2);
+  return Number.isInteger(value) && value >= 0 && value <= emailDailyCap() ? value : Math.floor(emailDailyCap() / 4);
+}
+/**
+ * Password emails one business (or the console) may use in a day, so requests aimed at one cannot use up
+ * everyone's share. Override with EMAIL_PASSWORD_BUSINESS_DAILY_CAP.
+ */
+export function passwordEmailScopeDailyCap() {
+  const value = Number(process.env.EMAIL_PASSWORD_BUSINESS_DAILY_CAP);
+  const share = passwordEmailDailyCap();
+  return Number.isInteger(value) && value >= 0 ? Math.min(value, share) : Math.min(share, 10);
 }
 
 /**
@@ -42,11 +54,12 @@ export function passwordEmailDailyCap() {
  */
 export async function deliverEmail(input: { kind: EmailKind; businessId: string | null; message: EmailMessage }, admin: Admin = createSupabaseAdmin()): Promise<DeliveryResult> {
   const base = { kind: input.kind, business_id: input.businessId, recipient_hash: recipientHash(input.message.to) };
+  // A business email never falls back to Hubwise's reply address: replies about a business go to that business.
   const [sender, fallbackReplyTo] = await Promise.all([chosenSender(admin, input.businessId).catch(() => null),
-    input.message.replyTo ? Promise.resolve(input.message.replyTo) : platformReplyTo(admin).catch(() => null)]);
+    input.message.replyTo ? Promise.resolve(input.message.replyTo) : input.businessId ? Promise.resolve(null) : platformReplyTo(admin).catch(() => null)]);
   // A chosen address (such as a business's mailbox) receives its own replies; only notifications@ needs a reply-to.
   const ownMailbox = !input.message.replyTo && sender !== null && !sender.startsWith(`${DOMAIN_SENDER}@`);
-  const replyTo = ownMailbox ? undefined : fallbackReplyTo;
+  const replyTo = ownMailbox ? undefined : fallbackReplyTo ?? undefined;
   const message = { ...input.message, replyTo };
   if (!emailConfig(sender)) {
     await record(admin, { ...base, provider: emailProviderName(), status: "not_configured", reason: "not_configured" });
@@ -56,6 +69,7 @@ export async function deliverEmail(input: { kind: EmailKind; businessId: string 
   const reserved = await admin.rpc("reserve_email", {
     p_kind: input.kind, p_business_id: input.businessId, p_recipient_hash: base.recipient_hash, p_provider: emailProviderName(),
     p_day_start: torontoDayStart().toISOString(), p_daily_cap: emailDailyCap(), p_password_cap: passwordEmailDailyCap(),
+    p_scope_password_cap: passwordEmailScopeDailyCap(),
   });
   if (reserved.error) { console.error("Email reservation failed", reserved.error.code ?? "unknown"); return { ok: false, reason: "service_error" }; }
   if (typeof reserved.data !== "string") return { ok: false, reason: "daily_cap" };

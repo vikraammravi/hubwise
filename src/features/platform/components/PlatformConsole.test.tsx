@@ -598,11 +598,11 @@ it("keeps entered details available when registration fails", async () => {
   vi.mocked(registerBusiness).mockRejectedValue(new Error("That business address is already in use."));
   renderDirectory(<PlatformConsole registrationEnabled />);
   fireEvent.click(screen.getByRole("button", { name: "Add business" }));
-  fireEvent.change(screen.getByLabelText("Business name"), { target: { value: "Ahaa" } });
-  fireEvent.change(screen.getByLabelText("Business address"), { target: { value: "ahaa" } });
+  fireEvent.change(screen.getByLabelText("Business name"), { target: { value: "Maple" } });
+  fireEvent.change(screen.getByLabelText("Business address"), { target: { value: "maple-kitchen" } });
   fireEvent.click(screen.getByRole("button", { name: "Register business" }));
   expect(await screen.findByText("That business address is already in use.")).toBeInTheDocument();
-  expect(screen.getByLabelText("Business name")).toHaveValue("Ahaa");
+  expect(screen.getByLabelText("Business name")).toHaveValue("Maple");
 });
 
 it("explains reserved addresses without submitting them", async () => {

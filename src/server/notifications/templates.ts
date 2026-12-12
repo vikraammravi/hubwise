@@ -36,7 +36,7 @@ export function passwordResetEmail(brand: EmailBrand, link: string, minutes: num
   return renderEmail(brand, template, { minutes: String(minutes) }, link);
 }
 
-export function passwordChangedEmail(brand: EmailBrand, signInUrl: string, signedOutElsewhere = true, template = DEFAULT_EMAIL_TEMPLATES.password_changed): RenderedEmail {
+export function passwordChangedEmail(brand: EmailBrand, signInUrl: string | null, signedOutElsewhere = true, template = DEFAULT_EMAIL_TEMPLATES.password_changed): RenderedEmail {
   const devices = signedOutElsewhere ? "Other devices were signed out." : "Other devices may stay signed in until they sign out.";
   return renderEmail(brand, template, { devices }, signInUrl);
 }

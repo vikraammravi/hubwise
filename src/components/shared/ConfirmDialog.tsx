@@ -47,9 +47,10 @@ export function ConfirmDialog({
   const normal=(value:string)=>value.trim().replace(/\s+/g," ").toLowerCase();
   const typedOk=!confirmText||normal(typed)===normal(confirmText);
   const open=controlledOpen??internalOpen;
-  function setOpen(value:boolean){if(controlledOpen===undefined)setInternalOpen(value);if(!value)setTyped("");onOpenChange?.(value);}
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Closing clears what was typed and any earlier failure, so a reopened dialog starts fresh.
+  function setOpen(value:boolean){if(controlledOpen===undefined)setInternalOpen(value);if(!value){setTyped("");setError(null);}onOpenChange?.(value);}
 
   async function handleConfirm() {
     setBusy(true);

@@ -26,8 +26,8 @@ beforeEach(() => {
   vi.mocked(fetch).mockResolvedValue(Response.json({ id: "email-1" }));
   db.auth.getUser.mockResolvedValue({ data: { user: { id: "admin" } }, error: null });
   vi.mocked(loadSessionProfile).mockResolvedValue({ profile: { id: "admin", role: "CENTRAL_ADMIN", status: "active" }, business, error: null } as unknown as Awaited<ReturnType<typeof loadSessionProfile>>);
-  db.from.mockReturnValue(queryResult({ location_id: "brampton", revision: 2, sent_revision: 1 }));
-  db.rpc.mockReturnValue(queryResult("2026-11-30T15:00:00Z"));
+  db.from.mockReturnValue(queryResult({ location_id: "brampton" }));
+  db.rpc.mockReturnValue(queryResult({ sent_at: "2026-11-30T15:00:00Z", published: true }));
   admin = fakeTables({
     business_memberships: [
       { business_id: "ahaa-id", user_id: "m1", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
@@ -45,7 +45,7 @@ beforeEach(() => {
 it("sends the invoice, then emails each active manager of that branch separately with the PDF", async () => {
   const response = await POST(request(), params());
   expect(await response.json()).toEqual({ sentAt: "2026-11-30T15:00:00Z", emailed: 2, emailIssue: null });
-  expect(db.rpc).toHaveBeenCalledWith("send_weekly_invoice", { p_invoice_id: id });
+  expect(db.rpc).toHaveBeenCalledWith("send_weekly_invoice_reporting", { p_invoice_id: id });
   const sent = emails();
   expect(sent.map(email => email.to)).toEqual([["m1@example.com"], ["m2@example.com"]]);
   expect(sent[0]).toMatchObject({
@@ -57,8 +57,8 @@ it("sends the invoice, then emails each active manager of that branch separately
   expect(admin.rows("email_log").map(row => row.kind)).toEqual(["invoice_sent", "invoice_sent"]);
 });
 
-it("sends no email when this version was already sent", async () => {
-  db.from.mockReturnValue(queryResult({ location_id: "brampton", revision: 2, sent_revision: 2 }));
+it("sends no email when this call did not send the version (already sent, or another send got there first)", async () => {
+  db.rpc.mockReturnValue(queryResult({ sent_at: "2026-11-30T15:00:00Z", published: false }));
   expect(await (await POST(request(), params())).json()).toEqual({ sentAt: "2026-11-30T15:00:00Z", emailed: 0, emailIssue: null });
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -93,4 +93,26 @@ it("refuses a tab still showing another business", async () => {
   const response = await POST(stale, params());
   expect(response.status).toBe(409);
   expect(db.rpc).not.toHaveBeenCalled();
+});
+
+it("says when today's email limit stopped the emails", async () => {
+  vi.stubEnv("EMAIL_DAILY_CAP", "4");
+  const now = new Date().toISOString();
+  // A quarter of the day is kept for password emails, so invoices can use 3 of 4; 2 are already used.
+  admin.rows("email_log").push(...Array.from({ length: 2 }, () => ({ kind: "invoice_sent", status: "sent", created_at: now })));
+  expect(await (await POST(request(), params())).json()).toMatchObject({ emailed: 1, emailIssue: "daily_cap" });
+  expect(admin.rows("email_log").at(-1)).toMatchObject({ status: "skipped_limit", reason: "daily_cap" });
+});
+
+it("an invoice contact address the email check refuses is left off rather than stopping the emails", async () => {
+  vi.mocked(loadSessionProfile).mockResolvedValue({ profile: { id: "admin", role: "CENTRAL_ADMIN", status: "active" }, business: { ...business, settings: { invoice_contact: { email: "accounts@shop" } } }, error: null } as unknown as Awaited<ReturnType<typeof loadSessionProfile>>);
+  expect(await (await POST(request(), params())).json()).toMatchObject({ emailed: 2, emailIssue: null });
+  expect(emails()[0].reply_to).toBeUndefined();
+});
+
+it("replies about a business never go to Hubwise's reply address", async () => {
+  admin.rows("platform_email_settings").push({ id: true, reply_to_address: "help@hubwise.example" });
+  vi.mocked(loadSessionProfile).mockResolvedValue({ profile: { id: "admin", role: "CENTRAL_ADMIN", status: "active" }, business: { ...business, settings: {} }, error: null } as unknown as Awaited<ReturnType<typeof loadSessionProfile>>);
+  expect(await (await POST(request(), params())).json()).toMatchObject({ emailed: 2 });
+  expect(emails().every(email => email.reply_to === undefined)).toBe(true);
 });

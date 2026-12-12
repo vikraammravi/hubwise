@@ -41,14 +41,15 @@ export async function requestPasswordReset(request: Request) {
   return reply({ sent: true });
 }
 
-/** POST { token, password, business? } → { signInPath } once the password is saved. */
+/** POST { token, password, business? } → { signInPath, signedOutElsewhere } once the password is saved; { error, code: "invalid_link" } when the link cannot be used. */
 export async function completePasswordReset(request: Request) {
   const body = await readBody(request);
   const scope = scopeOf(body?.business);
   if (!body || !scope || typeof body.token !== "string" || typeof body.password !== "string") return reply({ error: "Request not allowed." }, 400);
   try {
-    const result = await completeReset({ token: body.token, password: body.password, scope, origin: linkOrigin(request) ?? request.headers.get("origin")! });
-    return result.ok ? reply({ signInPath: result.signInPath }) : reply({ error: result.error }, result.status);
+    const result = await completeReset({ token: body.token, password: body.password, scope, origin: linkOrigin(request) });
+    return result.ok ? reply({ signInPath: result.signInPath, signedOutElsewhere: result.signedOutElsewhere })
+      : reply({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status);
   } catch {
     console.error("Password reset completion failed");
     return reply({ error: "Unable to save the new password. Try again." }, 503);

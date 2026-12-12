@@ -74,11 +74,33 @@ it("a Hubwise reset link saves through Hubwise, hides the link's secret and retu
 
 it("an expired Hubwise reset link offers a new one",async()=>{
   window.history.replaceState(null,"",`/set-password#token=${"B".repeat(43)}`);
-  vi.mocked(fetch).mockResolvedValue(Response.json({error:"This reset link is invalid or expired. Request a new one."},{status:400}));
+  vi.mocked(fetch).mockResolvedValue(Response.json({error:"This reset link is invalid or expired. Request a new one.",code:"invalid_link"},{status:400}));
   render(<SetPassword/>);
   await waitFor(()=>expect(screen.getByLabelText("New Password")).toBeEnabled());
   await userEvent.type(screen.getByLabelText("New Password"),"new-password-123");await userEvent.type(screen.getByLabelText("Confirm Password"),"new-password-123");
   await userEvent.click(screen.getByRole("button",{name:"Continue"}));
   expect(await screen.findByText("This reset link is invalid or expired. Request a new one.")).toBeVisible();
   expect(screen.getByRole("link",{name:"Request a new reset link"})).toHaveAttribute("href","/forgot-password");
+});
+
+it("keeps the link when the server refuses the password for another reason",async()=>{
+  window.history.replaceState(null,"",`/set-password#token=${"C".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValue(Response.json({error:"Password must be 12–128 characters."},{status:400}));
+  render(<SetPassword/>);
+  await waitFor(()=>expect(screen.getByLabelText("New Password")).toBeEnabled());
+  await userEvent.type(screen.getByLabelText("New Password"),"new-password-123");await userEvent.type(screen.getByLabelText("Confirm Password"),"new-password-123");
+  await userEvent.click(screen.getByRole("button",{name:"Continue"}));
+  expect(await screen.findByText("Password must be 12–128 characters.")).toBeVisible();
+  expect(screen.getByLabelText("New Password")).toBeEnabled();
+});
+
+it("says so when other devices could not be signed out",async()=>{
+  window.history.replaceState(null,"",`/set-password#token=${"D".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValue(Response.json({signInPath:"/aaha",signedOutElsewhere:false}));
+  render(<SetPassword/>);
+  await waitFor(()=>expect(screen.getByLabelText("New Password")).toBeEnabled());
+  await userEvent.type(screen.getByLabelText("New Password"),"new-password-123");await userEvent.type(screen.getByLabelText("Confirm Password"),"new-password-123");
+  await userEvent.click(screen.getByRole("button",{name:"Continue"}));
+  expect(await screen.findByText(/other devices could not be signed out/)).toBeVisible();
+  expect(screen.getByRole("link",{name:"Continue to sign in"})).toHaveAttribute("href","/aaha");
 });

@@ -49,12 +49,16 @@ it.each([
 });
 
 it("completes a reset and returns where to sign in", async () => {
-  vi.mocked(completeReset).mockResolvedValueOnce({ ok: true, signInPath: "/aaha" }).mockResolvedValueOnce({ ok: false, error: "This reset link is invalid or expired. Request a new one.", status: 400 });
+  vi.mocked(completeReset).mockResolvedValueOnce({ ok: true, signInPath: "/aaha", signedOutElsewhere: false })
+    .mockResolvedValueOnce({ ok: false, error: "This reset link is invalid or expired. Request a new one.", status: 400, code: "invalid_link" })
+    .mockResolvedValueOnce({ ok: false, error: "Password must be 12–128 characters.", status: 400 });
   const done = await completePasswordReset(post("/api/password-reset/complete", { token: "t", password: "a-new-password-1", business: "aaha" }));
-  expect(await done.json()).toEqual({ signInPath: "/aaha" });
+  expect(await done.json()).toEqual({ signInPath: "/aaha", signedOutElsewhere: false });
   const refused = await completePasswordReset(post("/api/password-reset/complete", { token: "t", password: "a-new-password-1", business: "aaha" }));
   expect(refused.status).toBe(400);
-  expect(await refused.json()).toEqual({ error: "This reset link is invalid or expired. Request a new one." });
+  // Only a dead link carries the code that tells the page to drop it.
+  expect(await refused.json()).toEqual({ error: "This reset link is invalid or expired. Request a new one.", code: "invalid_link" });
+  expect(await (await completePasswordReset(post("/api/password-reset/complete", { token: "t", password: "a-new-password-1", business: "aaha" }))).json()).toEqual({ error: "Password must be 12–128 characters." });
 });
 
 it("never builds links on a host that is not this deployment's, even when Host and Origin agree", async () => {

@@ -142,10 +142,19 @@ it("removes a domain the provider no longer has", async () => {
   expect(senders()).toEqual([]);
 });
 
-it("keeps the domain when the provider cannot remove it", async () => {
-  senders().push({ business_id: null, domain: "aahastore.com", provider_domain_id: "dom_123", domain_status: "pending", sender_address: null, checked_at: null, created_here: true });
+it("stops using the domain even when the provider cannot remove its copy", async () => {
+  senders().push({ business_id: null, domain: "aahastore.com", provider_domain_id: "dom_123", domain_status: "verified", sender_address: null, checked_at: null, created_here: true });
   vi.mocked(fetch).mockResolvedValue(Response.json({}, { status: 500 }));
-  expect((await removeEmailDomain(request("/api/platform/email/domain", {}, "DELETE"))).status).toBe(502);
+  expect((await removeEmailDomain(request("/api/platform/email/domain", {}, "DELETE"))).status).toBe(200);
+  expect(senders()).toEqual([]);
+});
+
+it("leaves the provider's copy alone when the console cannot record the removal", async () => {
+  senders().push({ business_id: null, domain: "aahastore.com", provider_domain_id: "dom_123", domain_status: "verified", sender_address: null, checked_at: null, created_here: true });
+  const original = admin.rpc;
+  admin.rpc = async (name, args) => name === "platform_remove_email_sender" ? { data: null, error: { message: "failed", code: "XX000" } } : original(name, args);
+  expect((await removeEmailDomain(request("/api/platform/email/domain", {}, "DELETE"))).status).toBe(503);
+  expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).includes("/domains/dom_123") && init?.method === "DELETE")).toBe(false);
   expect(senders()).toHaveLength(1);
 });
 

@@ -73,9 +73,14 @@ export function fakeTables(initial: Record<string, Row[]> = {}) {
     const now = new Date().toISOString();
     if (name === "reserve_email") {
       const today = table("email_log").filter(row => ["sending", "sent"].includes(String(row.status)) && String(row.created_at) >= String(args.p_day_start));
-      const passwords = today.filter(row => ["password_reset", "password_changed"].includes(String(row.kind))).length;
+      const isPassword = (kind: unknown) => ["password_reset", "password_changed"].includes(String(kind));
+      const passwords = today.filter(row => isPassword(row.kind)).length;
+      const scopePasswords = today.filter(row => isPassword(row.kind) && (row.business_id ?? null) === (args.p_business_id ?? null)).length;
       const base = { id: crypto.randomUUID(), created_at: now, kind: args.p_kind, business_id: args.p_business_id, recipient_hash: args.p_recipient_hash, provider: args.p_provider };
-      if (today.length >= Number(args.p_daily_cap) || (["password_reset", "password_changed"].includes(String(args.p_kind)) && passwords >= Number(args.p_password_cap))) {
+      const full = today.length >= Number(args.p_daily_cap)
+        || (isPassword(args.p_kind) && (passwords >= Number(args.p_password_cap) || scopePasswords >= Number(args.p_scope_password_cap)))
+        || (!isPassword(args.p_kind) && today.length - passwords >= Number(args.p_daily_cap) - Number(args.p_password_cap));
+      if (full) {
         table("email_log").push({ ...base, status: "skipped_limit", reason: "daily_cap" });
         return { data: null, error: null };
       }
@@ -89,6 +94,13 @@ export function fakeTables(initial: Record<string, Row[]> = {}) {
       if (args.p_request_hash && tokens.filter(row => row.request_hash === args.p_request_hash && String(row.created_at) >= hourAgo).length >= Number(args.p_per_address)) return { data: false, error: null };
       tokens.filter(row => row.user_id === args.p_user_id && !row.used_at).forEach(row => { row.used_at = now; });
       tokens.push({ id: crypto.randomUUID(), user_id: args.p_user_id, business_id: args.p_business_id, token_hash: args.p_token_hash, request_hash: args.p_request_hash, created_at: now, expires_at: args.p_expires_at, used_at: null });
+      return { data: true, error: null };
+    }
+    if (name === "note_password_reset_request") {
+      const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+      const requests = table("password_reset_requests");
+      if (requests.filter(row => row.request_hash === args.p_request_hash && String(row.created_at) >= hourAgo).length >= Number(args.p_per_hour)) return { data: false, error: null };
+      requests.push({ id: requests.length + 1, request_hash: args.p_request_hash, created_at: now });
       return { data: true, error: null };
     }
     if (name === "end_user_sessions") return { data: null, error: null };

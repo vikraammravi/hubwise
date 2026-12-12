@@ -56,6 +56,8 @@ function SetPasswordInner({ signInPath, forgotHref, branding, businessAddress }:
   const [ready,setReady]=useState(false);
   const [done,setDone]=useState(false);
   const [token,setToken]=useState<string|null>(null);
+  // Set when the password changed but other devices could not be signed out: the person is told before signing in.
+  const [stillSignedIn,setStillSignedIn]=useState<string|null>(null);
   // The fragment is read once; a repeated effect (development Strict Mode) reuses it.
   const linkToken=useRef<string|null|undefined>(undefined);
   useEffect(()=>{
@@ -79,12 +81,14 @@ function SetPasswordInner({ signInPath, forgotHref, branding, businessAddress }:
     try {
       if(token){
         const response=await fetch("/api/password-reset/complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password,business:businessAddress})});
-        const body=await response.json().catch(()=>({})) as {signInPath?:string;error?:string};
+        const body=await response.json().catch(()=>({})) as {signInPath?:string;signedOutElsewhere?:boolean;error?:string;code?:string};
         if(!response.ok){
-          if(response.status===400){setReady(false);setToken(null);}
+          // Only a link the server refused is dropped; other errors keep it, so the person can try again.
+          if(body.code==="invalid_link"){setReady(false);setToken(null);}
           throw new Error(body.error??"Unable to update password.");
         }
         const destination=signInPath??body.signInPath;
+        if(body.signedOutElsewhere===false){setStillSignedIn(destination??"");setDone(true);return;}
         if(!destination){setDone(true);return;}
         router.replace(`${destination}${destination.includes("?") ? "&" : "?"}${c.notice}`);router.refresh();
         return;
@@ -101,7 +105,11 @@ function SetPasswordInner({ signInPath, forgotHref, branding, businessAddress }:
 
   return (
     <AuthShell title={c.title} subtitle={c.subtitle} {...businessShellProps(branding)}>
-      {done ? <Banner tone="success">Your password is updated. Sign in at your business&apos;s address, for example www.aahastore.com/aaha.</Banner> :
+      {done&&stillSignedIn!==null ? <div className="space-y-3">
+        <Banner tone="warn">Your password is updated, but other devices could not be signed out. Sign out on any device you don&apos;t recognise, or ask your administrator for help.</Banner>
+        {stillSignedIn&&<Link className="text-sm underline" href={stillSignedIn}>Continue to sign in</Link>}
+      </div> :
+      done ? <Banner tone="success">Your password is updated. Sign in at your business&apos;s address, for example www.aahastore.com/aaha.</Banner> :
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="password">New Password</Label>

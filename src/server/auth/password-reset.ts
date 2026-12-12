@@ -6,6 +6,7 @@ import { businessBranding, invoiceContact } from "@/features/workspaces/branding
 import { platformAuthPath, PLATFORM_SIGN_IN } from "@/features/platform/brand";
 import { validEmailAddress } from "@/server/infrastructure/email/email";
 import { setPassword, signOutEverywhere } from "@/server/infrastructure/identity";
+import { keyedHash } from "@/server/infrastructure/keyed-hash";
 import { deliverEmail } from "@/server/notifications/deliver";
 import { emailReady } from "@/server/notifications/sender";
 import { absoluteLogo, emailTemplateFor, HUBWISE_BRAND, passwordChangedEmail, passwordResetEmail, type EmailBrand } from "@/server/notifications/templates";
@@ -18,6 +19,8 @@ type Business = { id: string; slug: string; name: string; settings: Record<strin
 export const RESET_LINK_MINUTES = 60;
 const PER_ACCOUNT_PER_HOUR = 3;
 const PER_ADDRESS_PER_HOUR = 10;
+/** Every request counts here, including ones for addresses that match no account. */
+const REQUESTS_PER_ADDRESS_PER_HOUR = 20;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -47,33 +50,38 @@ async function eligibleAccount(admin: Admin, email: string, business: Business |
   return access.error || !access.data ? null : { id: profile.id as string, email: profile.email as string };
 }
 
-function brandOf(business: Business | null, origin: string): { brand: EmailBrand; replyTo: string | null } {
+function brandOf(business: Business | null, origin: string | null): { brand: EmailBrand; replyTo: string | null } {
   if (!business) return { brand: HUBWISE_BRAND, replyTo: null };
   const branding = businessBranding(business);
-  return { brand: { name: branding.name, accent: branding.accent, logoUrl: absoluteLogo(branding.logoUrl, origin) }, replyTo: invoiceContact(business.settings).email };
+  return { brand: { name: branding.name, accent: branding.accent, logoUrl: absoluteLogo(branding.logoUrl, origin ?? "") }, replyTo: invoiceContact(business.settings).email };
 }
 const pagePath = (business: Business | null, page: "set-password" | "sign-in") => business
   ? (page === "sign-in" ? businessEntryPath(business.slug) : businessAuthPath(business.slug, page))
   : (page === "sign-in" ? PLATFORM_SIGN_IN : platformAuthPath("set-password"));
 
-/** Reset links and the email log are kept for 30 days. */
+/** Reset links and the email log are kept for 30 days, request counts for a day. Run on a sample of requests. */
 async function removeExpiredRecords(admin: Admin) {
   const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString();
   await admin.from("password_reset_tokens").delete().lt("created_at", cutoff);
   await admin.from("email_log").delete().lt("created_at", cutoff);
+  await admin.from("password_reset_requests").delete().lt("created_at", new Date(Date.now() - 86400_000).toISOString());
 }
+const CLEANUP_SHARE = 0.05;
 
 /**
  * Sends a reset link when an eligible account exists and limits allow. Says nothing about the
  * outcome: the caller always answers "if an account exists, we've sent a link".
  */
-export async function requestReset(input: { email: string; scope: ResetScope; origin: string; clientAddress: string | null }, admin: Admin = createSupabaseAdmin()): Promise<void> {
+export async function requestReset(input: { email: string; scope: ResetScope; origin: string; clientAddress: string | null }, admin: Admin = createSupabaseAdmin(), sample = Math.random): Promise<void> {
   const email = input.email.trim();
   if (!validEmailAddress(email)) return;
-  await removeExpiredRecords(admin);
+  // Requests without a network address share one count, so they cannot skip the limit.
+  const requestHash = keyedHash("reset-ip", input.clientAddress ?? "unknown");
+  const counted = await admin.rpc("note_password_reset_request", { p_request_hash: requestHash, p_per_hour: REQUESTS_PER_ADDRESS_PER_HOUR });
+  if (counted.error || counted.data !== true) return;
+  if (sample() < CLEANUP_SHARE) await removeExpiredRecords(admin).catch(() => undefined);
   const business = await scopedBusiness(admin, input.scope);
   if (business === "none") return;
-  const requestHash = input.clientAddress ? sha256(`reset-ip:${input.clientAddress}`) : null;
   const account = await eligibleAccount(admin, email, business);
   if (!account) return;
   // Limits, ending older links and the new link happen in one locked database step.
@@ -91,11 +99,11 @@ export async function requestReset(input: { email: string; scope: ResetScope; or
   await deliverEmail({ kind: "password_reset", businessId: business?.id ?? null, message: { to: account.email, fromName: brand.name, replyTo, ...message } }, admin);
 }
 
-export type CompleteResult = { ok: true; signInPath: string } | { ok: false; error: string; status: number };
-const INVALID: CompleteResult = { ok: false, error: "This reset link is invalid or expired. Request a new one.", status: 400 };
+export type CompleteResult = { ok: true; signInPath: string; signedOutElsewhere: boolean } | { ok: false; error: string; status: number; code?: "invalid_link" };
+const INVALID: CompleteResult = { ok: false, error: "This reset link is invalid or expired. Request a new one.", status: 400, code: "invalid_link" };
 
 /** Uses a reset link once: checks it belongs to this scope, saves the password and signs the account out everywhere. */
-export async function completeReset(input: { token: string; password: string; scope: ResetScope; origin: string }, admin: Admin = createSupabaseAdmin()): Promise<CompleteResult> {
+export async function completeReset(input: { token: string; password: string; scope: ResetScope; origin: string | null }, admin: Admin = createSupabaseAdmin()): Promise<CompleteResult> {
   if (input.password.length < 12 || input.password.length > 128) return { ok: false, error: "Password must be 12–128 characters.", status: 400 };
   if (!TOKEN.test(input.token)) return INVALID;
   const business = await scopedBusiness(admin, input.scope);
@@ -112,12 +120,14 @@ export async function completeReset(input: { token: string; password: string; sc
   const account = profile?.status === "active" && profile.email ? await eligibleAccount(admin, profile.email, business) : null;
   if (!account || account.id !== data.user_id) return INVALID;
   if (!await setPassword(account.id, input.password, admin)) { await release(); return { ok: false, error: "Unable to save the new password. Try again.", status: 503 }; }
-  const signedOut = await signOutEverywhere(account.id, admin);
+  // Tried twice: the person is told when other devices may still be signed in.
+  const signedOut = await signOutEverywhere(account.id, admin) || await signOutEverywhere(account.id, admin);
   if (!signedOut) console.error("Password reset: other sessions could not be ended");
 
   const signInPath = pagePath(business, "sign-in") ?? "/";
+  // Without a trusted address the notice goes out without a sign-in button, never with a link from the request.
   const { brand, replyTo } = brandOf(business, input.origin);
-  const notice = passwordChangedEmail(brand, `${input.origin}${signInPath}`, signedOut, await emailTemplateFor("password_changed", business?.id ?? null, admin));
+  const notice = passwordChangedEmail(brand, input.origin ? `${input.origin}${signInPath}` : null, signedOut, await emailTemplateFor("password_changed", business?.id ?? null, admin));
   await deliverEmail({ kind: "password_changed", businessId: business?.id ?? null, message: { to: account.email, fromName: brand.name, replyTo, ...notice } }, admin);
-  return { ok: true, signInPath };
+  return { ok: true, signInPath, signedOutElsewhere: signedOut };
 }

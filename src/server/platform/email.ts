@@ -173,10 +173,12 @@ export async function removeEmailDomain(request: Request) {
     const current = await storedSender(session, owner);
     if (!current) throw new PlatformAccessError("There is no domain to remove.", 409);
     const actorId = await actor(session);
-    // A domain that was already in the provider account is only unlinked: another environment may use it.
-    if (current.created_here) await removeSendingDomain(current.provider_domain_id);
+    // Emails stop using the domain first; then the provider's copy goes. If that fails, only an unused
+    // domain is left in the provider account, never a stored sender pointing at a domain that is gone.
     const result = await createSupabaseAdmin().rpc("platform_remove_email_sender", { p_actor: actorId, p_business_id: owner });
     if (result.error) throw new PlatformAccessError(result.error.code === "42501" ? "Platform access is required." : "Unable to remove the sending domain.", result.error.code === "42501" ? 403 : 503);
+    // A domain that was already in the provider account is only unlinked: another environment may use it.
+    if (current.created_here) await removeSendingDomain(current.provider_domain_id).catch(() => console.error("Sending domain left in the provider account"));
     return reply(session, owner, null);
   } catch (error) { return domainFailure(error); }
 }

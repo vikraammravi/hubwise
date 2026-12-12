@@ -118,18 +118,30 @@ The console is identical at `/hubwise/...`; only platform administrators get a l
 ## Invoice emails to branches
 
 - Admins send a combined invoice through `POST /api/invoices/combined/<id>/send`
-  (`src/server/business/billing/send-invoice.ts`). It calls `send_weekly_invoice` with the admin's own session.
-  When that publishes a new version, each active `BRANCH_MANAGER` of the invoice's branch (in that business
+  (`src/server/business/billing/send-invoice.ts`). It calls `send_weekly_invoice_reporting` with the admin's own
+  session, which sends like `send_weekly_invoice` and says, under the same locks, whether this call published the
+  version. Only then (so two overlapping sends email once) each active `BRANCH_MANAGER` of the invoice's branch (in that business
   only) gets a separate email with the invoice PDF attached and a link to `/<business>/branch/invoices/weekly/<id>`.
-- Sender name, logo and accent are the business's own, and reply-to is its invoice contact email.
+- Sender name, logo and accent are the business's own, and reply-to is its invoice contact email. A business email
+  never falls back to Hubwise's reply address; a reply address that fails the address check is left off.
 - A failed email never undoes the send. The reply `{ sentAt, emailed, emailIssue }` tells the admin
-  "Emailed to N branch managers", or why no email went out (not set up, no manager, partial, failed).
+  "Emailed to N branch managers", or why no email went out (not set up, no manager, today's limit reached,
+  partial, failed).
 - Re-sending a version that was already sent emails nobody.
 
 ## As built
 
 - `src/server/infrastructure/email/` holds `sendEmail` and the Resend adapter.
 - `src/server/notifications/deliver.ts` applies the daily cap (`EMAIL_DAILY_CAP`, default 80) and writes `email_log`.
+  A share of the day is kept for password emails (`EMAIL_PASSWORD_DAILY_CAP`, default a quarter of the cap):
+  they may use at most that much, and other emails can never use it. Each business, and the console, may use at
+  most `EMAIL_PASSWORD_BUSINESS_DAILY_CAP` (default 10) of it. `reserve_email` enforces all three atomically.
+  Recipients are stored only as a keyed hash (`src/server/infrastructure/keyed-hash.ts`, key `HASH_SECRET`,
+  falling back to the Supabase secret key).
+- Every reset request counts against its network address (keyed hash of `x-real-ip`) before any lookup, 20 an
+  hour (`note_password_reset_request`, table `password_reset_requests`), including requests for unknown emails.
+- Completing a reset tries signing out other devices twice; if both fail the page says so
+  (`signedOutElsewhere: false`). Only a dead link (`code: "invalid_link"`) makes the page drop the token.
   `templates.ts` holds the branded templates.
 - `src/server/auth/password-reset.ts` and `endpoints.ts` serve `POST /api/password-reset` and
   `POST /api/password-reset/complete`. The account lookup and email run after the reply (`after`), so the reply

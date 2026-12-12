@@ -44,7 +44,14 @@ it("never throws: network failures and bad addresses are reported", async () => 
   vi.mocked(fetch).mockRejectedValue(new TypeError("timeout"));
   await expect(sendEmail(message)).resolves.toMatchObject({ ok: false, reason: "service_error" });
   await expect(sendEmail({ ...message, to: "two@example.com, three@example.com" })).resolves.toMatchObject({ ok: false, reason: "rejected" });
-  await expect(sendEmail({ ...message, replyTo: "bad\r\nBcc: x@example.com" })).resolves.toMatchObject({ ok: false, reason: "rejected" });
+});
+
+it("leaves off a reply address it does not accept instead of failing the email", async () => {
+  vi.mocked(fetch).mockResolvedValue(Response.json({ id: "email-1" }));
+  await expect(sendEmail({ ...message, replyTo: "bad\r\nBcc: x@example.com" })).resolves.toMatchObject({ ok: true });
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+  expect(body.reply_to).toBeUndefined();
+  expect(JSON.stringify(body)).not.toContain("Bcc");
 });
 
 it("accepts single plain addresses only", () => {

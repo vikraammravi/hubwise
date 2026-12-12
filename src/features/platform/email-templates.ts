@@ -92,8 +92,8 @@ export function fillTemplate(text: string, values: Record<string, string>) {
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 const accentOf = (brand: EmailBrand) => brand.accent && /^#[0-9a-f]{6}$/i.test(brand.accent) ? brand.accent : "#0f766e";
 
-/** The email as sent: the business's branding around the template's words, with the values filled in (as text, never HTML). */
-export function renderEmail(brand: EmailBrand, content: EmailTemplateContent, values: Record<string, string>, buttonUrl: string): RenderedEmail {
+/** The email as sent: the business's branding around the template's words, with the values filled in (as text, never HTML). No button when there is no trusted link. */
+export function renderEmail(brand: EmailBrand, content: EmailTemplateContent, values: Record<string, string>, buttonUrl: string | null): RenderedEmail {
   const fill = (text: string) => fillTemplate(text, { ...values, business: brand.name });
   const subject = fill(content.subject), heading = fill(content.heading), button = fill(content.button), footer = content.footer ? fill(content.footer) : "";
   const paragraphs = content.body.split(/\n+/).map(fill).filter(Boolean);
@@ -104,8 +104,8 @@ export function renderEmail(brand: EmailBrand, content: EmailTemplateContent, va
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;border-top:4px solid ${accent}"><tr><td style="padding:28px">
 ${logo}<h1 style="font-size:20px;margin:0 0 12px">${escape(heading)}</h1>
 ${paragraphs.map(paragraph => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${escape(paragraph)}</p>`).join("\n")}
-<p style="margin:24px 0"><a href="${escape(buttonUrl)}" style="background:${accent};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">${escape(button)}</a></p>${footer ? `<p style="font-size:12px;color:#78716c;line-height:1.5;margin:24px 0 0">${escape(footer)}</p>` : ""}
+${buttonUrl ? `<p style="margin:24px 0"><a href="${escape(buttonUrl)}" style="background:${accent};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">${escape(button)}</a></p>` : ""}${footer ? `<p style="font-size:12px;color:#78716c;line-height:1.5;margin:24px 0 0">${escape(footer)}</p>` : ""}
 </td></tr></table></td></tr></table></body></html>`;
-  const text = [heading, "", ...paragraphs, `${button}: ${buttonUrl}`, ...(footer ? ["", footer] : [])].join("\n");
+  const text = [heading, "", ...paragraphs, ...(buttonUrl ? [`${button}: ${buttonUrl}`] : []), ...(footer ? ["", footer] : [])].join("\n");
   return { subject, html, text };
 }
