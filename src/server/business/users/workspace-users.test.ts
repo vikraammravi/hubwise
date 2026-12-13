@@ -51,3 +51,20 @@ it("does not delete a login after an uncertain remote assignment result", async 
   expect((await createBusinessUser(request("POST", newBusinessUser))).status).toBe(503);
   expect(privileged.auth.admin.deleteUser).not.toHaveBeenCalled();
 });
+it("changes a sign-in email as the signed-in admin before the other details, which never include it", async () => {
+  const response = await updateBusinessUser(request("PATCH", { role: "BRANCH_MANAGER", email: " New.Branch@Example.com " }), context);
+  expect(response.status).toBe(200);
+  expect(privileged.rpc).toHaveBeenCalledWith("set_business_user_email", { p_business_id: adminWorkspace.business.id, p_actor_id: workspaceProfile.id, p_user_id: targetMemberId, p_email: "new.branch@example.com" });
+  const update = db.rpc.mock.calls.find(([name]) => name === "update_business_member");
+  expect(JSON.stringify(update)).not.toContain("example.com");
+});
+it("saves nothing when the email is invalid or refused", async () => {
+  privileged.rpc.mockClear();
+  expect((await updateBusinessUser(request("PATCH", { role: "BRANCH_MANAGER", email: "nope" }), context)).status).toBe(400);
+  expect(privileged.rpc).not.toHaveBeenCalled();
+  privileged.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "That email is already used by another account" } });
+  const response = await updateBusinessUser(request("PATCH", { role: "BRANCH_MANAGER", email: "used@example.com" }), context);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain("already used");
+  expect(db.rpc).not.toHaveBeenCalledWith("update_business_member", expect.anything());
+});

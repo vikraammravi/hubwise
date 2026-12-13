@@ -11,7 +11,7 @@ import { db, queryResult } from "@tests/mocks/supabase";
 
 it("shows delivery address in notes, without a separate address column",async()=>{
   mockViewport(1280);
-  render(<CateringTable events={[deliveryCateringEvent,event]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[deliveryCateringEvent,event]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   const headers=screen.getAllByRole("columnheader").map(header=>header.textContent);
   expect(headers).not.toContain("Address");
   const rows=screen.getAllByRole("row").slice(1);
@@ -35,7 +35,7 @@ it("shows delivery address in notes, without a separate address column",async()=
 
 it.each([390,820,1280])("shows notes and the full delivery address together at %spx",async width=>{
   mockViewport(width);
-  render(<CateringTable events={[{...deliveryCateringEvent,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...deliveryCateringEvent,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   expect(screen.queryByRole("button",{name:"View address"})).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button",{name:"View Notes"}));
   const dialog=screen.getByRole("dialog",{name:"Notes"});
@@ -70,7 +70,7 @@ it.each([
 
 it("tablet catering cards preserve notes, contacts and edit actions",async()=>{
   mockViewport(820);const onEdit=vi.fn();
-  render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={onEdit} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={onEdit} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(screen.getByText("Advance")).toBeVisible();
   expect(screen.getByRole("link",{name:"WhatsApp Test Customer"})).toHaveAttribute("href","https://wa.me/14165550100");
@@ -82,7 +82,7 @@ it("tablet catering cards preserve notes, contacts and edit actions",async()=>{
 });
 
 it("does not show an address for a pickup booking even when it has notes",async()=>{
-  render(<CateringTable events={[{...event,notes:cateringNotes,delivery_address:"Old address"}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...event,notes:cateringNotes,delivery_address:"Old address"}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   await userEvent.click(screen.getByRole("button",{name:"View Notes"}));
   const dialog=screen.getByRole("dialog",{name:"Notes"});
   expect(within(dialog).getByRole("region",{name:"Full notes"}).textContent).toBe(cateringNotes);
@@ -91,7 +91,7 @@ it("does not show an address for a pickup booking even when it has notes",async(
 });
 
 it("shows a zero balance without marking the booking as pending",async()=>{
-  render(<CateringTable events={[{...event,balance_due:0}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...event,balance_due:0}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   await userEvent.click(screen.getByRole("button",{name:"View Notes"}));
   const dialog=screen.getByRole("dialog");
   expect(within(dialog).getByText("CA$0.00 balance")).toBeVisible();
@@ -99,11 +99,11 @@ it("shows a zero balance without marking the booking as pending",async()=>{
 });
 
 it("catering exposes correct call and Canadian WhatsApp links",()=>{
-  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);expect(screen.getByRole("link",{name:"Call Test Customer"})).toHaveAttribute("href","tel:4165550100");expect(screen.getByRole("link",{name:"WhatsApp Test Customer"})).toHaveAttribute("href","https://wa.me/14165550100");
+  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);expect(screen.getByRole("link",{name:"Call Test Customer"})).toHaveAttribute("href","tel:4165550100");expect(screen.getByRole("link",{name:"WhatsApp Test Customer"})).toHaveAttribute("href","https://wa.me/14165550100");
 });
 
 it("keeps View Notes in its own column, hides the phone text and preserves full note order",async()=>{
-  render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   expect(screen.queryByText(event.customer_phone)).not.toBeInTheDocument();
   const headers=screen.getAllByRole("columnheader").map(header=>header.textContent);
   const cells=screen.getAllByRole("row")[1].querySelectorAll("td");
@@ -114,14 +114,14 @@ it("keeps View Notes in its own column, hides the phone text and preserves full 
 });
 
 it("catering blocks ambiguous contact links",()=>{
-  render(<CateringTable events={[{...event,customer_phone:"123"}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);expect(screen.getByRole("button",{name:"No valid phone number"})).toBeDisabled();expect(screen.queryByRole("link",{name:/WhatsApp/})).not.toBeInTheDocument();
+  render(<CateringTable events={[{...event,customer_phone:"123"}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);expect(screen.getByRole("button",{name:"No valid phone number"})).toBeDisabled();expect(screen.queryByRole("link",{name:/WhatsApp/})).not.toBeInTheDocument();
 });
 
 it.each([390,820,1280])("copies all delivery booking details at %spx",async width=>{
   mockViewport(width);
   const user=userEvent.setup();
   const write=vi.spyOn(navigator.clipboard,"writeText").mockResolvedValue();
-  render(<CateringTable events={[{...deliveryCateringEvent,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[{...deliveryCateringEvent,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   await user.click(screen.getByRole("button",{name:"View Notes"}));
   await user.click(screen.getByRole("button",{name:"Copy details"}));
   expect(write).toHaveBeenCalledTimes(1);
@@ -142,7 +142,7 @@ it("shares booking details only after clicking Share",async()=>{
   const share=vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator,"share",{configurable:true,value:share});
   try {
-    render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+    render(<CateringTable events={[{...event,notes:cateringNotes}]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
     await user.click(screen.getByRole("button",{name:"View Notes"}));
     expect(share).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button",{name:"Share"}));
@@ -155,7 +155,7 @@ it("shares booking details only after clicking Share",async()=>{
 it("falls back to copying when sharing is unavailable and reports copy failures",async()=>{
   const user=userEvent.setup();
   const write=vi.spyOn(navigator.clipboard,"writeText").mockRejectedValue(new Error("Denied"));
-  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   await user.click(screen.getByRole("button",{name:"View Notes"}));
   await user.click(screen.getByRole("button",{name:"Share"}));
   expect(write).toHaveBeenCalledOnce();
@@ -166,7 +166,7 @@ it("falls back to copying when sharing is unavailable and reports copy failures"
 it("copies details when native sharing is unavailable",async()=>{
   const user=userEvent.setup();
   const write=vi.spyOn(navigator.clipboard,"writeText").mockResolvedValue();
-  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+  render(<CateringTable events={[event]} loading={false} onEdit={vi.fn()} onPayment={vi.fn()} onDelete={vi.fn()}/>);
   await user.click(screen.getByRole("button",{name:"View Notes"}));
   await user.click(screen.getByRole("button",{name:"Share"}));
   expect(write).toHaveBeenCalledOnce();

@@ -1,12 +1,12 @@
 "use client";
 
-import { Phone, MessageCircle } from "lucide-react";
+import { Phone, MessageCircle, CircleDollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import { CateringDetailsDialog } from "@/features/catering/components/CateringDetailsDialog";
-import { CATERING_STATUS_BADGE, CATERING_STATUS_LABEL, phoneHref, whatsappHref } from "@/features/catering/domain";
+import { cateringBalance, cateringStatusBadge, phoneHref, whatsappHref } from "@/features/catering/domain";
 import { formatDate, formatTime } from "@/lib/format";
 import type { CateringEvent } from "@/lib/supabase/types";
 import { useCompactLayout } from "@/lib/useCompactLayout";
@@ -14,10 +14,11 @@ import { RecordCards } from "@/components/shared/RecordCards";
 
 const money = (amount: number) => `CA$${Number(amount).toFixed(2)}`;
 
-export function CateringTable({ events, loading, onEdit, onDelete }: {
+export function CateringTable({ events, loading, onEdit, onPayment, onDelete }: {
   events: CateringEvent[] | null;
   loading: boolean;
   onEdit: (event: CateringEvent) => void;
+  onPayment: (event: CateringEvent) => void;
   onDelete: (id: string) => Promise<void>;
 }) {
   const compact=useCompactLayout();
@@ -31,7 +32,7 @@ export function CateringTable({ events, loading, onEdit, onDelete }: {
 
     </>;
   };
-  const editActions=(event:CateringEvent)=><RowActions onEdit={()=>onEdit(event)} onDelete={()=>onDelete(event.id)} deleteTitle={`Delete ${event.customer_name}'s event?`} deleteDescription="This catering booking will be permanently removed."/>;
+  const editActions=(event:CateringEvent)=><RowActions extraActions={event.status!=="CANCELLED"&&cateringBalance(event)>0&&<Button variant="outline" size="icon" className="size-11 lg:size-9" aria-label={`Record payment from ${event.customer_name}`} title="Record payment" onClick={()=>onPayment(event)}><CircleDollarSign className="size-4"/></Button>} onEdit={()=>onEdit(event)} onDelete={()=>onDelete(event.id)} deleteTitle={`Delete ${event.customer_name}'s event?`} deleteDescription="This catering booking will be permanently removed."/>;
   const actions=(event:CateringEvent)=><div className="flex items-center justify-end gap-2">{contacts(event)}{editActions(event)}</div>;
   const columns: Column<CateringEvent>[] = [
     {
@@ -50,7 +51,7 @@ export function CateringTable({ events, loading, onEdit, onDelete }: {
     { key: "balance", header: "Balance", align: "right", hideOn: "md", render: (event) => <span className={Number(event.balance_due) > 0 ? "text-saffron-hover" : "text-muted-foreground"}>{money(event.balance_due)}</span> },
     {
       key: "status", header: "Status", className: "w-[26%] whitespace-normal px-2 md:w-auto md:px-4",
-      render: (event) => <div className="space-y-2"><StatusBadge status={CATERING_STATUS_BADGE[event.status]} label={CATERING_STATUS_LABEL[event.status]} />
+      render: (event) => <div className="space-y-2"><StatusBadge {...cateringStatusBadge(event)} />
         <div className="space-y-1 text-xs md:hidden"><div>{money(event.total_amount)}</div><div className="text-muted-foreground">Paid {money(event.advance_paid)}</div><div className={Number(event.balance_due) > 0 ? "text-saffron-hover" : "text-muted-foreground"}>Due {money(event.balance_due)}</div></div>
       </div>,
     },
@@ -61,7 +62,7 @@ export function CateringTable({ events, loading, onEdit, onDelete }: {
     },
   ];
   if(compact)return <RecordCards data={events} loading={loading} rowKey={event=>event.id} emptyTitle="No matching catering events" emptyBody="Add a booking or adjust your search and status filter.">{event=><>
-    <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 break-words text-base font-medium">{event.customer_name}</h3><StatusBadge status={CATERING_STATUS_BADGE[event.status]} label={CATERING_STATUS_LABEL[event.status]}/></div>
+    <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 break-words text-base font-medium">{event.customer_name}</h3><StatusBadge {...cateringStatusBadge(event)}/></div>
     <p className="text-sm">{formatDate(event.event_datetime)} · {formatTime(event.event_datetime)}</p><p className="text-xs text-muted-foreground">{event.guest_count} guests</p>
     <div className="text-sm">{fulfillment(event)}</div>
     <dl className="grid grid-cols-3 gap-2 text-sm"><div><dt className="text-xs text-muted-foreground">Total</dt><dd>{money(event.total_amount)}</dd></div><div><dt className="text-xs text-muted-foreground">Advance</dt><dd>{money(event.advance_paid)}</dd></div><div><dt className="text-xs text-muted-foreground">Balance</dt><dd>{money(event.balance_due)}</dd></div></dl>

@@ -5,6 +5,9 @@ import { loadSessionProfile } from "@/features/workspaces/session";
 import { businessWorkspacesEnabled, validBusinessId } from "@/features/workspaces/context";
 import { isBranchUserRole } from "@/features/users/domain";
 import { hasSameOrigin } from "@/lib/request-origin";
+import { changeMemberEmail } from "@/server/infrastructure/identity";
+
+const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 
 class AccessError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 async function authorize(request: Request) {
@@ -44,10 +47,16 @@ export async function removeBusinessUser(request: Request, context: Context) {
 
 export async function updateBusinessUser(request: Request, context: Context) {
   try {
-    const { session } = await authorize(request);
+    const { session, user, business } = await authorize(request);
     const { id } = await context.params;
     if (!validBusinessId(id)) throw new Error("Invalid user.");
-    const changes = await body(request);
+    const { email, ...changes } = await body(request);
+    if (email !== undefined) {
+      const address = typeof email === "string" ? email.trim().toLowerCase() : "";
+      if (!validEmail(address)) throw new Error("Enter a valid email address.");
+      // First, so a refused email leaves the other details unchanged too.
+      await changeMemberEmail({ businessId: business.id, actorId: user.id, userId: id, email: address });
+    }
     const result = await session.rpc("update_business_member", { p_user_id: id, p_changes: changes });
     if (result.error) throw new Error(result.error.message);
     return Response.json({ updated: true }, { headers: { "Cache-Control": "no-store" } });
@@ -64,7 +73,7 @@ export async function createBusinessUser(request: Request) {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     const password = typeof input.password === "string" ? input.password : "";
     const locationId = typeof input.locationId === "string" ? input.locationId : "";
-    if (!fullName || fullName.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
+    if (!fullName || fullName.length > 200 || !validEmail(email)
       || password.length < 12 || password.length > 128 || !validBusinessId(locationId)) throw new Error("Enter a name, valid email, assigned branch and a password of 12–128 characters.");
     const branch = await session.from("locations").select("id").eq("id", locationId).eq("business_id", business.id).eq("is_central", false).single();
     if (branch.error || !branch.data) throw new Error("Choose a branch in this business.");

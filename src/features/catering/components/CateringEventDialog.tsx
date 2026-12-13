@@ -5,14 +5,16 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "@/components/shared/FormDialog";
+import { Banner } from "@/components/shared/Banner";
+import { formatMoney } from "@/lib/format";
 import { FormField } from "@/components/shared/FormField";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { supabase } from "@/lib/supabase/client";
-import { CATERING_STATUSES, CATERING_STATUS_LABEL, localDateInput, phoneHref } from "@/features/catering/domain";
+import { CATERING_STATUSES, CATERING_STATUS_LABEL, cateringBalance, localDateInput, phoneHref } from "@/features/catering/domain";
 import type { CateringEvent, CateringStatus, CateringFulfillment } from "@/lib/supabase/types";
 
 type Mode = "create" | "edit";
-export type SavedCateringEvent=Pick<CateringEvent,"customer_name"|"event_datetime"|"status">;
+export type SavedCateringEvent=Pick<CateringEvent,"customer_name"|"event_datetime"|"status"|"total_amount"|"advance_paid">;
 
 // Reusable create/edit dialog for a location's catering event.
 // Pass no `event` for create; pass one for edit.
@@ -45,6 +47,10 @@ export function CateringEventDialog({
   const [fulfillment, setFulfillment] = useState<CateringFulfillment>(event?.fulfillment_method ?? "PICKUP");
   const [deliveryAddress, setDeliveryAddress] = useState(event?.delivery_address ?? "");
 
+  // Completed needs the full payment. Events completed with a balance before this rule can still be edited.
+  const balance = cateringBalance({ total_amount: Number(totalAmount) || 0, advance_paid: Number(advancePaid) || 0 });
+  const unpaidCompletion = status === "COMPLETED" && balance > 0 && !(event?.status === "COMPLETED" && cateringBalance(event) > 0);
+
   async function handleSubmit() {
     if (!locationId && mode === "create") {
       throw new Error("No location is available for this booking.");
@@ -58,6 +64,7 @@ export function CateringEventDialog({
     if (!eventDate || !eventTime || Number.isNaN(datetime.getTime())) throw new Error("Enter a valid event date and time.");
     if (!Number.isFinite(total) || !Number.isFinite(advance) || total < 0 || advance < 0 || advance > total) throw new Error("Advance paid must be between zero and the total amount.");
     if (fulfillment === "DELIVERY" && (!deliveryAddress.trim() || deliveryAddress.trim().length > 1000)) throw new Error("Enter a delivery address of 1–1,000 characters.");
+    if (unpaidCompletion) throw new Error(`${formatMoney(balance)} is still due. Record the payment before completing this event.`);
     const payload = {
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
@@ -71,22 +78,26 @@ export function CateringEventDialog({
       fulfillment_method: fulfillment,
       delivery_address: fulfillment === "DELIVERY" ? deliveryAddress.trim() : null,
     };
-    const { error } =
+    const { data, error } =
       mode === "edit"
         ? await supabase
             .from("catering_events")
             .update(payload)
             .eq("id", event!.id)
+            // Not over a payment or status someone recorded while this was open.
+            .eq("advance_paid", event!.advance_paid).eq("total_amount", event!.total_amount).eq("status", event!.status)
+            .select("id")
         : await supabase
             .from("catering_events")
             .insert({ ...payload, location_id: locationId! });
     if (error) throw new Error(error.message);
+    if (mode === "edit" && !data?.length) throw new Error("This booking changed while you were editing. Close it, refresh the page and try again.");
     if (mode === "create") {
       setCustomerName(""); setCustomerPhone(""); setGuestCount(""); setEventDate(""); setEventTime("18:00");
       setTotalAmount(""); setAdvancePaid("0"); setStatus("INQUIRY"); setNotes("");
       setFulfillment("PICKUP"); setDeliveryAddress("");
     }
-    onSaved?.({customer_name:payload.customer_name,event_datetime:payload.event_datetime,status});
+    onSaved?.({customer_name:payload.customer_name,event_datetime:payload.event_datetime,status,total_amount:total,advance_paid:advance});
   }
 
   return (
@@ -196,6 +207,15 @@ export function CateringEventDialog({
           />
         </FormField>
       </div>
+
+      {unpaidCompletion && <div role="alert"><Banner tone="warn">
+        <p className="font-medium">{formatMoney(balance)} is still due, so this event can’t be completed yet.</p>
+        <p>If the customer has paid, mark it as paid in full. Otherwise keep it Confirmed: after the event date it shows as Payment due.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" className="min-h-11" onClick={() => setAdvancePaid(totalAmount)}>Mark as Paid in Full</Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setStatus("CONFIRMED")}>Keep Confirmed</Button>
+        </div>
+      </Banner></div>}
 
       <FormField label="Pickup or Delivery" htmlFor="cx-fulfillment" required>
         <FormSelect<CateringFulfillment> id="cx-fulfillment" value={fulfillment} onChange={setFulfillment} options={[{value:"PICKUP",label:"Pickup"},{value:"DELIVERY",label:"Delivery"}]}/>

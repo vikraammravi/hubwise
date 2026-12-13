@@ -15,7 +15,8 @@ it("one event date filters the whole Toronto day",async()=>{
   const query=queryResult([],null,0);db.from.mockImplementation(table=>table==="profiles"?queryResult(profile):query);
   render(<Catering/>);await screen.findByText("No matching catering events");
   expect(screen.queryByLabelText("From Date")).not.toBeInTheDocument();expect(screen.queryByLabelText("To Date")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Event Date"),{target:{value:"2026-11-01"}});
+  await userEvent.selectOptions(screen.getByLabelText("Event Date"),"day");
+  fireEvent.change(screen.getByLabelText("Date"),{target:{value:"2026-11-01"}});
   await waitFor(()=>expect(query.gte).toHaveBeenCalledWith("event_datetime","2026-11-01T04:00:00.000Z"));
   expect(query.lt).toHaveBeenCalledWith("event_datetime","2026-11-02T05:00:00.000Z");
 });

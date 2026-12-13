@@ -39,7 +39,14 @@ export function NotificationList({ audience }: { audience: "admin" | "branch" })
       const list: Item[] = [];
 
       if (audience === "admin") {
-        const [{ data: newOrders }, { data: lowItems }] = await Promise.all([
+        // Delete requests come from older orders too, so they have their own query.
+        const [{ data: deleteRequests }, { data: submitted }, { data: lowItems }] = await Promise.all([
+          supabase
+            .from("orders")
+            .select("*, locations(name)")
+            .eq("delete_request_status", "PENDING")
+            .order("delete_requested_at", { ascending: false })
+            .limit(10),
           supabase
             .from("orders")
             .select("*, locations(name)")
@@ -53,12 +60,12 @@ export function NotificationList({ audience }: { audience: "admin" | "branch" })
             .order("available_stock"),
         ]);
 
-        (newOrders ?? []).forEach((o: Order & { locations: { name: string } | null }) => {
+        [...(deleteRequests ?? []), ...(submitted ?? [])].forEach((o: Order & { locations: { name: string } | null }) => {
           list.push({
-            title: "New branch order",
-            body: `${o.locations?.name ?? "Branch"} submitted #${o.order_number}`,
-            time: timeAgo(o.created_at),
-            tone: "info",
+            title: o.delete_request_status === "PENDING" ? "Delete request" : o.stock_review_status === "PENDING" ? "Order above stock" : "New branch order",
+            body: o.delete_request_status === "PENDING" ? `${o.locations?.name ?? "Branch"} asked to delete #${o.order_number}` : `${o.locations?.name ?? "Branch"} submitted #${o.order_number}${o.stock_review_status === "PENDING" ? ". Review the quantities before preparing." : ""}`,
+            time: timeAgo((o.delete_request_status === "PENDING" && o.delete_requested_at) || o.created_at),
+            tone: o.delete_request_status === "PENDING" || o.stock_review_status === "PENDING" ? "warn" : "info",
           });
         });
         (lowItems ?? []).filter((i: CatalogItem) => i.available_stock <= 0 || i.available_stock < (i.low_stock_threshold ?? 20)).forEach((i: CatalogItem) => {

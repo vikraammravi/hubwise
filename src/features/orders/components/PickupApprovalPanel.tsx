@@ -13,10 +13,12 @@ import { supabase } from "@/lib/supabase/client";
 import type { PickupRequest } from "@/lib/supabase/types";
 import { DataTable } from "@/components/shared/DataTable";
 
-export function PickupApprovalPanel({ request, canReview, products, onReviewed }: {
+export function PickupApprovalPanel({ request, canReview, products, stock, onReviewed }: {
   request: PickupRequest;
   canReview: boolean;
   products: Record<string, string>;
+  /** Central stock by order line; only used while the kitchen is deciding. */
+  stock?: Record<string, number>;
   onReviewed: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -26,6 +28,8 @@ export function PickupApprovalPanel({ request, canReview, products, onReviewed }
   const pending = request.status === "PENDING";
   const returnPending = request.return_status === "PENDING";
   const reductions = request.pickup_request_lines.filter((line) => line.pickup_quantity < line.prepared_quantity);
+  // Extras above the record: already missing when collected, or more than central stock shows now.
+  const aboveRecord = request.pickup_request_lines.map((line) => ({ line, units: request.already_collected ? line.allocation_shortfall ?? 0 : stock ? line.pickup_quantity - line.prepared_quantity - (stock[line.order_line_id] ?? 0) : 0 })).filter(({ units }) => units > 0);
   const returns = Object.fromEntries(reductions.map((line) => [line.order_line_id, true]));
 
   async function review(approve: boolean) {
@@ -77,7 +81,8 @@ export function PickupApprovalPanel({ request, canReview, products, onReviewed }
         {pending && canReview && <>
           <div className="space-y-1.5"><Label htmlFor={`review-${request.id}`}>Notes</Label><Input id={`review-${request.id}`} value={note} onChange={(event) => setNote(event.target.value)} disabled={busy} placeholder="Add a note for the branch" /></div>
           {error && <Banner tone="danger">{error}</Banner>}
-          <p className="text-xs text-muted-foreground">Approval adjusts stock and the invoice together, then completes pickup. Extra pickup requires sufficient available stock. Reduced quantities return to available stock.</p>
+          <p className="text-xs text-muted-foreground">Approval adjusts stock and the invoice together, then completes pickup. Reduced quantities return to available stock.</p>
+          {aboveRecord.length > 0 && <Banner tone="warn"><p className="font-medium">Some extras are above recorded stock.</p>{aboveRecord.map(({ line, units }) => <p key={line.id}>{products[line.order_line_id] ?? "Item"}: {units} more than central stock shows</p>)}<p>Approve only if the kitchen had them. Stock goes to zero, not below.</p></Banner>}
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => review(true)} disabled={busy}>{busy ? "Saving…" : "Approve"}</Button>
             <Button variant="outline" onClick={() => review(false)} disabled={busy}>{request.already_collected ? "Reject / Request Extra Items Back" : "Reject Request"}</Button>
@@ -91,7 +96,7 @@ export function PickupApprovalPanel({ request, canReview, products, onReviewed }
           {request.review_note && <p><span className="font-medium">Admin note:</span> {request.review_note}</p>}
           <p className="text-xs text-muted-foreground">Reviewed by {request.reviewed_profile?.full_name ?? "Central admin"}{request.reviewed_at && ` · ${formatDateTime(request.reviewed_at)}`}</p>
           {request.status === "APPROVED" && request.pickup_request_lines.filter((line) => line.pickup_quantity !== line.prepared_quantity).map((line) => (
-            <p key={line.id} className="text-xs text-muted-foreground">{products[line.order_line_id]}: {line.stock_adjustment < 0 ? `${-line.stock_adjustment} extra deducted` : line.return_to_stock ? `${line.stock_adjustment} returned to stock` : "Leftovers marked wasted / unavailable"}</p>
+            <p key={line.id} className="text-xs text-muted-foreground">{products[line.order_line_id]}: {line.pickup_quantity > line.prepared_quantity ? `${line.pickup_quantity - line.prepared_quantity} extra approved` : line.return_to_stock ? `${line.stock_adjustment} returned to stock` : "Leftovers marked wasted / unavailable"}</p>
           ))}
         </div>}
       </CardContent>

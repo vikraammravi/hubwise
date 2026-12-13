@@ -37,11 +37,26 @@ it.each(["admin draft","branch published"])("sorts names in the rendered combine
   expect(indices.every(index=>index>=0)).toBe(true);
   expect(indices).toEqual([...indices].sort((a,b)=>a-b));
 });
-it("preserves item order on individual invoice PDFs",async()=>{
+it("groups combined PDF lines by the items' current category, with uncategorised lines last",async()=>{
+  setup({...pdfProfile,role:"BRANCH_MANAGER"});
+  const line=pdfSnapshot.lines[0];
+  db.rpc.mockReturnValue(queryResult({...pdfSnapshot,lines:[{...line,item_id:"gone",name:"Apple"},{...line,item_id:"c",name:"Tray"},{...line,item_id:"b",name:"Vada Batter"},{...line,item_id:"a",name:"Idli Batter"}]}));
+  const categories=queryResult([{id:"a",category:"Batter"},{id:"b",category:"Batter "},{id:"c",category:"Packaging"}]);
+  db.from.mockImplementation(table=>table==="profiles"?queryResult({...pdfProfile,role:"BRANCH_MANAGER"}):table==="catalog_items"?categories:queryResult(pdfCombinedRecord));
+  const invoice=await loadInvoicePdf(db as unknown as Database,"combined",pdfId);
+  expect(categories.in).toHaveBeenCalledWith("id",["gone","c","b","a"]);
+  expect(invoice.lines.map(({category,name})=>[category,name])).toEqual([["Batter","Idli Batter"],["Batter","Vada Batter"],["Packaging","Tray"],[undefined,"Apple"]]);
+  let pages:LayoutNode[]=[];
+  await pdf(cloneElement(InvoicePdfDocument({invoice}),{onRender:(result:unknown)=>{pages=(result as {_INTERNAL__LAYOUT__DATA_:LayoutNode})._INTERNAL__LAYOUT__DATA_.children??[];}})).toBlob();
+  const text=pages.map(layoutText).join(" ").replace(/\s+/g," ");
+  expect(text).toMatch(/Batter Idli Batter.*Vada Batter.*Packaging Tray.*Other Apple/);
+  expect(text.split("Packaging")).toHaveLength(2);
+});
+it("sorts individual invoice PDFs by category, then name",async()=>{
   setup();
-  db.from.mockImplementation(table=>queryResult(table==="profiles"?pdfProfile:{...pdfOrder,order_lines:[{...pdfOrder.order_lines[0],catalog_items:{name:"Zucchini",unit_type:"Box"}},{...pdfOrder.order_lines[0],catalog_items:{name:"Apple",unit_type:"Bag"}}]}));
+  db.from.mockImplementation(table=>queryResult(table==="profiles"?pdfProfile:{...pdfOrder,order_lines:[{...pdfOrder.order_lines[0],catalog_items:{name:"Zucchini",unit_type:"Box",category:"Vegetables"}},{...pdfOrder.order_lines[0],catalog_items:{name:"Apple",unit_type:"Bag",category:"Fruit"}},{...pdfOrder.order_lines[0],catalog_items:{name:"Beans",unit_type:"Bag",category:"Vegetables"}}]}));
   const invoice=await loadInvoicePdf(db as unknown as Database,"individual",pdfId);
-  expect(invoice.lines.map(line=>line.name)).toEqual(["Zucchini","Apple"]);
+  expect(invoice.lines.map(line=>line.name)).toEqual(["Apple","Beans","Zucchini"]);
 });
 it("handles missing legacy item names without changing the published snapshot",async()=>{
   setup({...pdfProfile,role:"BRANCH_MANAGER"});

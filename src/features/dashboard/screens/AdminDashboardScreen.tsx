@@ -21,7 +21,7 @@ export default function AdminHomeScreen() {
   const counts = attention.data;
   const tiles: HomeTile[] = [
     { label: "Branch Orders", href: "/admin/orders", icon: icons.orders, description: "Review, prepare and confirm pickups",
-      badge: countBadge(counts?.pickupRequests, counts?.pickupRequests === 1 ? "pickup request" : "pickup requests") ?? countBadge(counts?.openOrders, "open") },
+      badge: countBadge(counts && (counts.pickupRequests ?? 0) + (counts.orderReviews ?? 0), "to review") ?? countBadge(counts?.openOrders, "open") },
     { label: "Daily Stock", href: "/admin/stock", icon: icons.stock, description: "Hub stock levels", badge: countBadge(data?.lowStock, "low") },
     { label: "Branch Invoices", href: "/admin/invoices", icon: icons.invoices, description: "Combine orders and send invoices", badge: countBadge(counts?.invoicesToSend, "to send") },
     { label: "Catering", href: "/admin/catering", icon: icons.catering, description: "Events and preparation", badge: countBadge(counts?.cateringThisWeek, "this week", "info") },

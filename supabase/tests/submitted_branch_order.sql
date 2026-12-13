@@ -22,7 +22,8 @@ begin
  denied:=false;begin perform public.edit_submitted_branch_order(original,jsonb_build_array(jsonb_build_object('item_id',product,'quantity',6)),old_stamp);exception when others then denied:=sqlerrm like '%changed%';end;if not denied then raise exception 'Stale edits were accepted';end if;
  select updated_at into stamp from public.orders where id=original;
  denied:=false;begin perform public.edit_submitted_branch_order(foreign_order,jsonb_build_array(jsonb_build_object('item_id',product,'quantity',1)),stamp);exception when others then denied:=sqlerrm like '%not found%';end;if not denied then raise exception 'Cross-branch edit accepted';end if;
- denied:=false;begin perform public.edit_submitted_branch_order(original,jsonb_build_array(jsonb_build_object('item_id',product,'quantity',51)),stamp);exception when others then denied:=sqlerrm like '%exceeds central stock%';end;if not denied then raise exception 'Unavailable stock accepted';end if;
+ -- Quantities above stock are covered by order_review_and_payments.sql.
+ denied:=false;begin perform public.edit_submitted_branch_order(original,jsonb_build_array(jsonb_build_object('item_id',product,'quantity',100001)),stamp);exception when others then denied:=sqlerrm like '%at most%';end;if not denied then raise exception 'Unlimited quantity accepted';end if;
  if (select quantity from public.order_lines where id=original_line)<>7 then raise exception 'Failed edit modified the original quantity';end if;
  perform public.edit_submitted_branch_order(original,jsonb_build_array(jsonb_build_object('item_id',product,'quantity',3),jsonb_build_object('item_id',added,'quantity',2)),stamp);
  if (select subtotal from public.orders where id=original)<>34 then raise exception 'Adding an item did not recalculate totals';end if;

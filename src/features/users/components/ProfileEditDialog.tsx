@@ -20,14 +20,18 @@ export function ProfileEditDialog({
   open,
   onOpenChange,
   onSaved,
+  canEditEmail = false,
 }: {
   profile: Profile;
   locations: Location[];
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onSaved: () => void;
+  /** Admins change their own sign-in email and those of branch users, not of other admins. */
+  canEditEmail?: boolean;
 }) {
   const [fullName, setFullName] = useState(profile.full_name ?? "");
+  const [email, setEmail] = useState(profile.email ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [role, setRole] = useState<UserRole>(profile.role);
   const [status, setStatus] = useState<ProfileStatus>(profile.status);
@@ -36,7 +40,10 @@ export function ProfileEditDialog({
   async function handleSubmit() {
     if (!fullName.trim()) throw new Error("Enter the user's full name.");
     if (role !== "CENTRAL_ADMIN" && status === "active" && !locationId) throw new Error("Assign a branch before activating this user.");
+    const address = email.trim().toLowerCase();
+    if (canEditEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("Enter a valid email address.");
     await updateUserProfile(profile.id, {
+        ...(canEditEmail && address !== (profile.email ?? "").toLowerCase() ? { email: address } : {}),
         full_name: fullName.trim(),
         phone: phone.trim() || null,
         role,
@@ -70,6 +77,10 @@ export function ProfileEditDialog({
           required
         />
       </FormField>
+
+      {canEditEmail && <FormField label="Email" htmlFor="p-email" required hint="They sign in with this email. Changing it takes effect right away; the password stays the same.">
+        <Input id="p-email" type="email" autoComplete="off" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
+      </FormField>}
 
       <FormField label="Phone" htmlFor="p-phone">
         <Input

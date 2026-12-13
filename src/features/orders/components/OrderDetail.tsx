@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PackageCheck, XCircle, Plus, Minus } from "lucide-react";
+import { PackageCheck, XCircle, Plus, Minus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { Banner } from "@/components/shared/Banner";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -16,7 +16,6 @@ import { saveOrderFulfillment } from "@/features/orders/fulfillment-data";
 import { updateOrderStatus } from "@/features/orders/admin-data";
 import { supabase } from "@/lib/supabase/client";
 import {
-  ORDER_STATUS_BADGE,
   ORDER_STATUS_LABEL,
   nextAdminStatus,
 } from "@/features/orders/domain";
@@ -24,7 +23,12 @@ import type { Order, OrderLine, OrderStatus, PickupRequest } from "@/lib/supabas
 import { PickupApprovalPanel } from "@/features/orders/components/PickupApprovalPanel";
 import { pickupHasChanges, pickupQuantitiesValid } from "@/features/orders/pickup";
 import { Label } from "@/components/ui/label";
-import { BusinessLink } from "@/features/workspaces/BusinessLink";
+import { BusinessLink, useBusinessHref } from "@/features/workspaces/BusinessLink";
+import { OrderStatusBadges } from "@/features/orders/components/OrderReviewBadges";
+import { StockReviewPanel } from "@/features/orders/components/StockReviewPanel";
+import { DeleteRequestPanel } from "@/features/orders/components/DeleteRequestPanel";
+import { DeleteOrderDialog } from "@/features/orders/components/DeleteOrderDialog";
+import { canDeleteOrder, deletesAtOnce } from "@/features/orders/review";
 import { OrderTimeline } from "@/features/orders/components/OrderTimeline";
 import { formatDateTime, TAX_RATE, POLL_INTERVAL } from "@/lib/format";
 import { useCompactLayout } from "@/lib/useCompactLayout";
@@ -33,7 +37,7 @@ import { RecordCards } from "@/components/shared/RecordCards";
 
 type OrderWithLocation = Order & { locations: { name: string } | null; weekly_invoices: {sent_at: string | null} | null };
 type LineWithItem = OrderLine & {
-  catalog_items: { name: string; unit_type: string } | null;
+  catalog_items: { name: string; unit_type: string; available_stock?: number | null } | null;
 };
 
 export function OrderDetail({
@@ -44,6 +48,8 @@ export function OrderDetail({
   canEdit: boolean;
 }) {
   const compact=useCompactLayout();
+  const router=useRouter();
+  const businessHref=useBusinessHref();
   const [order, setOrder] = useState<OrderWithLocation | null>(null);
   const [lines, setLines] = useState<LineWithItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,10 +75,10 @@ export function OrderDetail({
         .from("orders")
         .select("*, locations(name), weekly_invoices(sent_at)")
         .eq("id", orderId)
-        .single(),
+        .maybeSingle(),
       supabase
         .from("order_lines")
-        .select("*, catalog_items(name, unit_type)")
+        .select("*, catalog_items(name, unit_type, available_stock)")
         .eq("order_id", orderId),
       supabase.from("pickup_requests")
         .select("*, pickup_request_lines(*), requested_profile:profiles!pickup_requests_requested_by_fkey(full_name), reviewed_profile:profiles!pickup_requests_reviewed_by_fkey(full_name)")
@@ -81,6 +87,7 @@ export function OrderDetail({
     if (oe) setError(oe.message);
     else if (le) setError(le.message);
     else if (he) setError(he.message);
+    else if (!o) setOrder(null); // Deleted, possibly while this page was open.
     else {
       setOrder(o as OrderWithLocation);
       const rows = (l as LineWithItem[]) ?? [];
@@ -104,13 +111,15 @@ export function OrderDetail({
   }, [load]);
 
   useEffect(() => {
-    if (order?.status !== "READY" || pickupOpen) return;
+    // The branch also waits here for the kitchen’s answers; admin edits in progress must not be reloaded away.
+    const waiting = order?.status === "READY" || (!canEdit && (order?.stock_review_status === "PENDING" || order?.delete_request_status === "PENDING"));
+    if (!waiting || pickupOpen) return;
     const timer = window.setInterval(() => { void load(true); }, POLL_INTERVAL);
     return () => window.clearInterval(timer);
-  }, [order?.status, load, pickupOpen]);
+  }, [order?.status, order?.stock_review_status, order?.delete_request_status, canEdit, load, pickupOpen]);
 
   useEffect(() => {
-    if (canEdit && order?.status === "READY" && order.pickup_approval_status !== "PENDING" && !requests.some(request => request.return_status === "PENDING") && new URLSearchParams(window.location.search).get("pickup") === "1") {
+    if (canEdit && order?.status === "READY" && order.pickup_approval_status !== "PENDING" && order.delete_request_status !== "PENDING" && !requests.some(request => request.return_status === "PENDING") && new URLSearchParams(window.location.search).get("pickup") === "1") {
       const timer = window.setTimeout(() => {
         setPickupOpen(true);
         window.history.replaceState(null, "", window.location.pathname);
@@ -146,6 +155,7 @@ export function OrderDetail({
       await updateOrderStatus(order.id, next);
       load();
     } catch (e) {
+      await load(true); // Stock or the order may have changed; show what the message refers to.
       setError(e instanceof Error ? e.message : "Failed to update status");
     }
   }
@@ -189,20 +199,24 @@ export function OrderDetail({
     return <LoadingState label="Loading order…" minHeight="min-h-80" />;
   }
 
-  if (!order) return <EmptyState title="Order not found" />;
+  if (!order) return <EmptyState title="Order not found" body="It may have been deleted. Go back to Orders to see the current list." />;
 
   const requested = Number(order.total_amount);
   const final = Number(order.final_total_amount);
-  const adminAdvanceTarget = canEdit ? nextAdminStatus(order.status) : null;
+  const stockReviewPending = order.stock_review_status === "PENDING";
+  const deletePending = order.delete_request_status === "PENDING";
+  const adminAdvanceTarget = canEdit && !stockReviewPending && !deletePending ? nextAdminStatus(order.status) : null;
   const returnPending = requests.some((request) => request.return_status === "PENDING");
-  const canPickup = order.status === "READY" && !returnPending;
+  const canPickup = order.status === "READY" && !returnPending && !deletePending;
   const pickupPending = order.pickup_approval_status === "PENDING";
   const canPickupEdit = canPickup && !pickupPending;
-  const canPrepare = canEdit && (order.status === "SUBMITTED" || order.status === "PREPARING");
+  const canPrepare = canEdit && !stockReviewPending && !deletePending && (order.status === "SUBMITTED" || order.status === "PREPARING");
   const pickupQuantities = Object.fromEntries(lines.map((line) => [line.id, edits[line.id]?.fulfilled ?? line.fulfilled_quantity]));
   const pickupChanged = pickupHasChanges(lines, pickupQuantities);
   const pickupValid = pickupQuantitiesValid(lines, pickupQuantities);
   const canCancel = !canEdit && order.status === "SUBMITTED";
+  const canDelete = !canEdit && canDeleteOrder(order, returnPending);
+  const ordersPath = businessHref(canEdit ? "/admin/orders" : "/branch/invoices");
 
   // Live preview of the total based on current in-flight edits.
   // Mirrors the DB trigger's math: HST 13% on taxable lines only.
@@ -349,7 +363,9 @@ export function OrderDetail({
       )}
 
       {!canEdit&&requests[0]&&requests[0].status!=="PENDING"&&<div role="status" aria-live="polite"><Banner tone={requests[0].status==="APPROVED"?"success":"warn"}><p className="font-medium">Central kitchen {requests[0].status==="APPROVED"?"approved":"rejected"} your pickup change.</p>{requests[0].review_note&&<p>Note: {requests[0].review_note}</p>}{requests[0].reviewed_at&&<p className="text-xs">{formatDateTime(requests[0].reviewed_at)}</p>}{requests[0].return_status==="PENDING"&&<p>Extra items must be returned. Open pickup details to see the quantities.</p>}</Banner></div>}
-      {requests.map((request) => <PickupApprovalPanel key={request.id} request={request} canReview={canEdit} products={Object.fromEntries(lines.map((line) => [line.id, line.catalog_items?.name ?? "Item"]))} onReviewed={() => load(true)} />)}
+      <StockReviewPanel order={order} lines={lines} canReview={canEdit} onReviewed={() => load(true)} />
+      <DeleteRequestPanel order={order} canReview={canEdit} onDeleted={() => router.push(ordersPath)} onChanged={() => load(true)} />
+      {requests.map((request) => <PickupApprovalPanel key={request.id} request={request} canReview={canEdit} stock={Object.fromEntries(lines.map((line) => [line.id, line.catalog_items?.available_stock ?? 0]))} products={Object.fromEntries(lines.map((line) => [line.id, line.catalog_items?.name ?? "Item"]))} onReviewed={() => load(true)} />)}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
@@ -363,10 +379,7 @@ export function OrderDetail({
                 {formatDateTime(order.created_at)}
               </div>
             </div>
-            <StatusBadge
-              status={ORDER_STATUS_BADGE[order.status]}
-              label={ORDER_STATUS_LABEL[order.status]}
-            />
+            <OrderStatusBadges order={order} />
           </CardHeader>
           <CardContent>
             <div
@@ -464,6 +477,8 @@ export function OrderDetail({
               />
             )}
             </div>}
+            {canDelete && <DeleteOrderDialog order={order} onDone={async result => { if (result === "DELETED") router.push(ordersPath); else await load(true); }}
+              trigger={<Button variant="outline" className="mt-2 w-full min-h-11 text-destructive"><Trash2 className="size-4" /> {deletesAtOnce(order) ? "Delete Order" : "Ask to Delete Order"}</Button>} />}
           </CardContent>
         </Card>
       </div>

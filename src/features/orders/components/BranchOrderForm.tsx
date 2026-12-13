@@ -27,6 +27,7 @@ import { fetchInventory } from "@/features/inventory/data";
 import { useAsyncData } from "@/lib/useAsyncData";
 
 import { createBranchOrder, loadSubmittedOrder, updateSubmittedOrder, type SubmittedOrderEdit } from "@/features/orders/branch-data";
+import { MAX_ORDER_QUANTITY } from "@/features/orders/review";
 const HST = 0.13;
 
 export function BranchOrderForm({editOrderId=null}:{editOrderId?:string|null}) {
@@ -68,7 +69,7 @@ export function BranchOrderForm({editOrderId=null}:{editOrderId?:string|null}) {
   }, [editOrderId]);
   function setQuantity(item:CatalogItem,value:number) {
     if(submitting)return;
-    const quantity=Number.isFinite(value)?Math.min(item.available_stock,Math.max(0,Math.floor(value))):0;
+    const quantity=Number.isFinite(value)?Math.min(MAX_ORDER_QUANTITY,Math.max(0,Math.floor(value))):0;
     setQty(previous=>({...previous,[item.id]:quantity}));
   }
   const totalItems = Object.values(qty).reduce((s, v) => s + v, 0);
@@ -83,6 +84,7 @@ export function BranchOrderForm({editOrderId=null}:{editOrderId?:string|null}) {
     0,
   );
   const total = subtotal + tax;
+  const aboveStock = (items ?? []).filter(item => (qty[item.id] ?? 0) > item.available_stock);
 
   async function placeOrder() {
     if (!items || totalItems === 0) return;
@@ -114,13 +116,14 @@ export function BranchOrderForm({editOrderId=null}:{editOrderId?:string|null}) {
       {inventory.error&&<Banner tone="danger">Unable to load branch stock: {inventory.error}</Banner>}
       {inventory.data?.latest&&<Banner tone="info">Branch inventory last updated: {formatDate(inventory.data.latest.count_date)} · {inventory.data.latest.submitted_name} · {formatDateTime(inventory.data.latest.submitted_at)}. <BusinessLink href="/branch/inventory" className="underline">View inventory</BusinessLink></Banner>}
 
+      <p className="text-sm text-muted-foreground">You can order more than central stock shows. The central kitchen reviews those orders before preparing them.</p>
       <FilterBar columns={3}>
         <CatalogFilters inline id="order" search={filters.search} category={filters.category} categories={filters.categories} onSearch={filters.setSearch} onCategory={filters.setCategory}/>
         <StockStatusFilter id="order-stock-status" value={stockStatus} onChange={setStockStatus}/>
       </FilterBar>
       <OrderItemsTable items={rows} inventory={inventory.data?.items??[]} quantities={qty} onQuantity={setQuantity} loading={loading} disabled={submitting}/>
       {totalItems>0&&<div className="rounded-2xl border bg-surface p-4 sm:ml-auto sm:max-w-sm"><InvoiceTotals subtotal={subtotal} tax={tax} total={total}/><p className="text-xs text-muted-foreground mt-2">{totalItems} units selected. Review your order before submitting.</p></div>}
-      <Dialog open={confirming} onOpenChange={(open)=>{if(!submitting)setConfirming(open);}}><DialogContent aria-describedby={undefined} className="sm:max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!submitting}><DialogHeader><DialogTitle>{editOrderId?"Review Order Changes":"Review Order"}</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">Check the items and quantities before submitting to the central kitchen.</p><div className="divide-y">{(items??[]).filter(item=>(qty[item.id]??0)>0).map(item=><div key={item.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p className="font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{qty[item.id]} {item.unit_type} × {formatMoney(item.default_price)} · Tax {taxLabel(item.is_taxable)}</p></div><span className="shrink-0">{formatMoney(qty[item.id]*Number(item.default_price))}</span></div>)}</div><InvoiceTotals subtotal={subtotal} tax={tax} total={total}/>{error && <Banner tone="danger">{error}</Banner>}<div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end [&>button]:min-h-11 [&>button]:whitespace-normal"><Button variant="outline" disabled={submitting} onClick={()=>setConfirming(false)}>Edit Order</Button><Button disabled={submitting||!totalItems} onClick={placeOrder}>{submitting?"Saving…":editOrderId?"Update Order":"Submit Order"}</Button></div></DialogContent></Dialog>
+      <Dialog open={confirming} onOpenChange={(open)=>{if(!submitting)setConfirming(open);}}><DialogContent aria-describedby={undefined} className="sm:max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!submitting}><DialogHeader><DialogTitle>{editOrderId?"Review Order Changes":"Review Order"}</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">Check the items and quantities before submitting to the central kitchen.</p><div className="divide-y">{(items??[]).filter(item=>(qty[item.id]??0)>0).map(item=><div key={item.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p className="font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{qty[item.id]} {item.unit_type} × {formatMoney(item.default_price)} · Tax {taxLabel(item.is_taxable)}</p></div><span className="shrink-0">{formatMoney(qty[item.id]*Number(item.default_price))}</span></div>)}</div>{aboveStock.length>0&&<Banner tone="warn"><p className="font-medium">The central kitchen will review this order first.</p>{aboveStock.map(item=><p key={item.id}>{item.name}: {qty[item.id]} ordered, {item.available_stock} in central stock</p>)}</Banner>}<InvoiceTotals subtotal={subtotal} tax={tax} total={total}/>{error && <Banner tone="danger">{error}</Banner>}<div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end [&>button]:min-h-11 [&>button]:whitespace-normal"><Button variant="outline" disabled={submitting} onClick={()=>setConfirming(false)}>Edit Order</Button><Button disabled={submitting||!totalItems} onClick={placeOrder}>{submitting?"Saving…":editOrderId?"Update Order":"Submit Order"}</Button></div></DialogContent></Dialog>
       {totalItems > 0 && (
         <div className="fixed bottom-20 left-3 right-3 z-30 lg:sticky lg:left-auto lg:right-auto lg:bottom-4 bg-surface border border-border rounded-2xl shadow-lg p-4 flex items-center justify-between gap-3">
           <div>

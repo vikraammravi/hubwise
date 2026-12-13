@@ -43,11 +43,16 @@ it("table supports typing quantities and retains selections when filtered",async
   expect(screen.getByText("Paper Bag")).toBeVisible();expect(screen.queryByText(item.name)).not.toBeInTheDocument();
 });
 
-it("table clamps typed quantities to available whole units",async()=>{
+it("allows more than central stock and says the kitchen will review it",async()=>{
   db.from.mockReturnValue(queryResult([item]));render(<BranchOrder/>);
   const input=await screen.findByLabelText(`Order quantity for ${item.name}`);
-  await userEvent.type(input,"999");expect(input).toHaveValue(item.available_stock);
-  expect(screen.getByRole("button",{name:`Increase ${item.name}`})).toBeDisabled();
+  await userEvent.type(input,"25");expect(input).toHaveValue(25);
+  expect(input).toHaveAccessibleDescription("5 above central stock");
+  await userEvent.click(screen.getByRole("button",{name:"Place Order"}));
+  expect(within(screen.getByRole("dialog")).getByText("The central kitchen will review this order first.")).toBeVisible();
+  expect(within(screen.getByRole("dialog")).getByText(`${item.name}: 25 ordered, 20 in central stock`)).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:"Edit Order"}));
+  await userEvent.clear(input);await userEvent.type(input,"9999999");expect(input).toHaveValue(100000);
   await userEvent.clear(input);expect(screen.getByRole("button",{name:`Decrease ${item.name}`})).toBeDisabled();
   expect(screen.queryByRole("button",{name:"Place Order"})).not.toBeInTheDocument();
 });

@@ -1,4 +1,4 @@
-export type InvoicePdfLine = { name:string; unit:string; quantity:number; price:number; taxable:boolean; subtotal:number };
+export type InvoicePdfLine = { category?:string; name:string; unit:string; quantity:number; price:number; taxable:boolean; subtotal:number };
 export type InvoicePdfData = {
   number:string; date:string;
   /** The issuing business's own invoice details; null when no business is selected (legacy mode). */

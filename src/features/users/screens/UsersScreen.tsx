@@ -15,6 +15,8 @@ import { deleteUserAccount } from "@/features/users/data";
 import { ProfileEditDialog } from "@/features/users/components/ProfileEditDialog";
 import type { Profile, ProfileStatus } from "@/lib/supabase/types";
 import { useAsyncData } from "@/lib/useAsyncData";
+import { useCurrentUser } from "@/lib/useCurrentUser";
+import { businessWorkspacesEnabled } from "@/features/workspaces/context";
 import { fetchUsers } from "@/features/users/list-data";
 import { fetchLocations } from "@/features/locations/data";
 import { PAGE_SIZE } from "@/lib/pagination";
@@ -25,6 +27,7 @@ import { FormSelect } from "@/components/shared/FormSelect";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
 export default function AdminUsersPage() {
+  const { userId } = useCurrentUser();
   const [page,setPage]=useState(0);
   const [search,setSearch]=useState("");
   const [branchId,setBranchId]=useState("");
@@ -62,6 +65,7 @@ export default function AdminUsersPage() {
           key={editing.id}
           profile={editing}
           locations={locations}
+          canEditEmail={businessWorkspacesEnabled() && (editing.id === userId || editing.role !== "CENTRAL_ADMIN")}
           open
           onOpenChange={(v) => !v && setEditing(null)}
           onSaved={() => {

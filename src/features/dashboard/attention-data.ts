@@ -18,21 +18,23 @@ async function count(query: CountQuery): Promise<number | null> {
 }
 const head = { count: "exact" as const, head: true };
 
-export type AdminAttention = { openOrders: number | null; pickupRequests: number | null; cateringThisWeek: number | null; invoicesToSend: number | null; receiptsToReview: number | null };
+export type AdminAttention = { openOrders: number | null; pickupRequests: number | null; orderReviews: number | null; cateringThisWeek: number | null; invoicesToSend: number | null; receiptsToReview: number | null };
 export async function fetchAdminAttention(signal: AbortSignal): Promise<AdminAttention> {
   // Same window as the catering page: from the start of today's business day, for seven days.
   const today = businessDateKey(new Date());
   const weekEnd = businessDateKey(new Date(Date.parse(businessDayStart(today)) + 7 * 86400000));
-  const [openOrders, pickupRequests, cateringThisWeek, invoicesToSend, receiptsToReview] = await Promise.all([
+  const [openOrders, pickupRequests, orderReviews, cateringThisWeek, invoicesToSend, receiptsToReview] = await Promise.all([
     // Same as the orders page's "Open" filter: every date, not just today.
     count(supabase.from("orders").select("id", head).in("status", ["SUBMITTED", "PREPARING", "READY"]).abortSignal(signal)),
     count(supabase.from("pickup_requests").select("id", head).or("status.eq.PENDING,return_status.eq.PENDING").abortSignal(signal)),
+    // Orders above stock and requests to delete an order.
+    count(supabase.from("orders").select("id", head).or("stock_review_status.eq.PENDING,delete_request_status.eq.PENDING").abortSignal(signal)),
     count(supabase.from("catering_events").select("id", head).in("status", ["INQUIRY", "CONFIRMED"])
       .gte("event_datetime", businessDayStart(today)).lt("event_datetime", businessDayStart(weekEnd)).abortSignal(signal)),
     count(supabase.from("weekly_invoices").select("id", head).or("sent_at.is.null,needs_sending.eq.true").abortSignal(signal)),
     count(supabase.from("purchase_receipts").select("id", head).eq("status", "DRAFT").is("deleted_at", null).is("location_id", null).abortSignal(signal)),
   ]);
-  return { openOrders, pickupRequests, cateringThisWeek, invoicesToSend, receiptsToReview };
+  return { openOrders, pickupRequests, orderReviews, cateringThisWeek, invoicesToSend, receiptsToReview };
 }
 
 export type BranchAttention = { unpaidInvoices: number | null; receiptsToReview: number | null };

@@ -1,7 +1,7 @@
 import { expect,it } from "vitest";
-import { completePastCatering,fetchCatering } from "@/features/catering/data";
+import { completePastCatering,fetchCatering,recordCateringPayment } from "@/features/catering/data";
 import { db,queryResult } from "@tests/mocks/supabase";
-import { branch } from "@tests/mocks/fixtures";
+import { branch,cateringEvent } from "@tests/mocks/fixtures";
 
 const asOf="2026-10-24T16:00:00.000Z";
 it("runs dedicated catering maintenance once per location and business day",async()=>{
@@ -73,4 +73,20 @@ it("reversed dates do not query or change records",async()=>{
   db.from.mockClear();
   expect(await fetchCatering({page:0,search:"",status:"ALL",startDate:"2026-10-24",endDate:"2026-10-01"},new AbortController().signal,asOf)).toEqual({rows:[],count:0,page:0});
   expect(db.from).not.toHaveBeenCalled();
+});
+
+it("lists only past confirmed bookings as Payment due",async()=>{
+  const query=queryResult([]);db.from.mockReturnValue(query);
+  await fetchCatering({page:0,search:"",status:"PAYMENT_DUE",locationId:branch.id},new AbortController().signal,asOf);
+  expect(query.eq).toHaveBeenCalledWith("status","CONFIRMED");
+  expect(query.lt).toHaveBeenCalledWith("event_datetime","2026-10-24T04:00:00.000Z");
+});
+
+it("adds a payment only to the balance that was shown",async()=>{
+  const query=queryResult([{id:cateringEvent.id}]);db.from.mockReturnValue(query);
+  await recordCateringPayment(cateringEvent,30.1);
+  expect(query.update).toHaveBeenCalledWith({advance_paid:50.1,balance_due:49.9});
+  expect(query.eq).toHaveBeenCalledWith("advance_paid",cateringEvent.advance_paid);
+  db.from.mockReturnValue(queryResult([]));
+  await expect(recordCateringPayment(cateringEvent,30)).rejects.toThrow("This booking changed");
 });

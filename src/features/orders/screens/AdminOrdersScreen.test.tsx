@@ -48,7 +48,7 @@ it.each([390,820,1280])("shows completed pickup date without a status dropdown a
   const completed={...order,status:"COMPLETED",pickup_date:"2026-10-14",created_at:"2026-10-12T12:00:00Z",locations:{name:branch.name},pickup_requests:[]};
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([completed],null,1));
   render(<AdminOrders/>);
-  expect(await screen.findByText("Completed")).toBeVisible();
+  expect(await screen.findByText("Completed",{ignore:"option"})).toBeVisible();
   expect(screen.queryByLabelText(`Status for order ${order.order_number}`)).not.toBeInTheDocument();
   if(width===1280){
     expect(screen.getByRole("columnheader",{name:"Pickup Date"})).toBeVisible();
@@ -59,6 +59,35 @@ it.each([390,820,1280])("shows completed pickup date without a status dropdown a
     expect(screen.getByText(/Submitted: Oct 12, 2026/)).toBeVisible();
   }
   expect(screen.queryByText(/8:00 AM/)).not.toBeInTheDocument();
+});
+
+it("filters by the statuses branches see, plus orders waiting for the kitchen",async()=>{
+  const query=queryResult([],null,0);
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
+  render(<AdminOrders/>);
+  await userEvent.selectOptions(await screen.findByLabelText("Status"),"READY");
+  await waitFor(()=>expect(query.eq).toHaveBeenCalledWith("status","READY"));
+  await userEvent.selectOptions(screen.getByLabelText("Status"),"Needs review");
+  await waitFor(()=>expect(query.or).toHaveBeenCalledWith(expect.stringContaining("stock_review_status.eq.PENDING")));
+});
+
+it.each([
+  [{stock_review_status:"PENDING"},"Needs review"],[{delete_request_status:"PENDING"},"Delete requested"],
+])("sends an order with an open question to its review instead of a status change",async(review,label)=>{
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"PREPARING",...review,locations:{name:branch.name},pickup_requests:[]}],null,1));
+  render(<AdminOrders/>);
+  expect(await screen.findByText(label,{ignore:"option"})).toBeVisible();
+  expect(screen.getByRole("link",{name:"Review"})).toHaveAttribute("href",`/admin/orders/${order.id}`);
+  expect(screen.queryByLabelText(`Status for order ${order.order_number}`)).not.toBeInTheDocument();
+});
+
+it("explains how to continue when central stock is too low for Ready",async()=>{
+  const query=queryResult([{...order,status:"PREPARING",locations:{name:branch.name},pickup_requests:[]}],null,1);
+  query.update.mockReturnValue(queryResult(null,{message:"Insufficient stock for item 123: 0 available, 5 fulfilled."}));
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
+  render(<AdminOrders/>);
+  await userEvent.selectOptions(await screen.findByLabelText(`Status for order ${order.order_number}`),"READY");
+  expect(await screen.findByText(/choose Review Order/)).toBeVisible();
 });
 
 it("shows an empty pickup date for a ready order and keeps its status selector",async()=>{

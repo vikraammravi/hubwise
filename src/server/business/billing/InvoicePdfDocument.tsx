@@ -1,3 +1,4 @@
+import {Fragment} from "react";
 import {Document,Page,Text,View,StyleSheet} from "@react-pdf/renderer";
 import type {InvoicePdfData} from "@/features/billing/pdf-contract";
 
@@ -13,6 +14,7 @@ const styles=StyleSheet.create({
   row:{flexDirection:"row",paddingVertical:5,borderBottomWidth:0.5,borderBottomColor:"#e5eaed",alignItems:"flex-start"},
   heading:{backgroundColor:"#e2eef0",color:"#25616b",fontSize:8,fontFamily:"Helvetica-Bold",paddingHorizontal:5},
   item:{width:"40%",paddingRight:8},qty:{width:"10%",textAlign:"right"},rate:{width:"17%",textAlign:"right"},tax:{width:"12%",textAlign:"right"},amount:{width:"21%",textAlign:"right"},
+  category:{paddingTop:9,paddingBottom:4,fontSize:9,fontFamily:"Helvetica-Bold",color:"#25616b",borderBottomWidth:0.5,borderBottomColor:"#9aadb3"},
   unit:{fontSize:8,color:"#697780",marginTop:3},totals:{marginTop:18,marginLeft:"53%",paddingTop:5},total:{borderTopWidth:1,borderTopColor:"#9aadb3",paddingTop:9,fontSize:13,fontFamily:"Helvetica-Bold"},
   orderSection:{marginTop:22},section:{fontSize:10,fontFamily:"Helvetica-Bold",marginBottom:6},orderRow:{flexDirection:"row",fontSize:9,paddingVertical:5,borderBottomWidth:0.5,borderBottomColor:"#e5eaed"},
   orderNumber:{width:"40%",paddingLeft:5},orderDate:{width:"30%"},orderTotal:{width:"30%",textAlign:"right",paddingRight:5},
@@ -22,6 +24,7 @@ const money=(value:number)=>new Intl.NumberFormat("en-CA",{minimumFractionDigits
 function date(value:string){const [year,month,day]=value.slice(0,10).split("-").map(Number);return new Date(Date.UTC(year,month-1,day)).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});}
 export function InvoicePdfDocument({invoice}:{invoice:InvoicePdfData}){
   const from=invoice.from;
+  const grouped=invoice.lines.some(line=>line.category);
   return <Document title={`Invoice ${invoice.number}`} author={from?.name}><Page size="LETTER" style={styles.page} wrap>
     <View style={styles.header} wrap={false}>
       <View style={styles.company}>{from&&<><Text style={styles.business}>{from.name}</Text>{from.lines.length>0&&<Text style={styles.contact}>{from.lines.join("\n")}</Text>}</>}</View>
@@ -37,7 +40,7 @@ export function InvoicePdfDocument({invoice}:{invoice:InvoicePdfData}){
     </View>
     <View>
       <View style={[styles.row,styles.heading]} fixed><Text style={styles.item}>ITEM / UNIT</Text><Text style={styles.qty}>QTY</Text><Text style={styles.rate}>RATE (CA$)</Text><Text style={styles.tax}>TAX</Text><Text style={styles.amount}>AMOUNT (CA$)</Text></View>
-      {invoice.lines.map((line,index)=><View style={styles.row} key={index} wrap={false} minPresenceAhead={index===invoice.lines.length-1?110:0}><View style={styles.item}><Text>{line.name}{line.unit&&<Text style={styles.unit}> · {line.unit}</Text>}</Text></View><Text style={styles.qty}>{line.quantity}</Text><Text style={styles.rate}>{money(line.price)}</Text><Text style={styles.tax}>{line.taxable?"13%":"N/A"}</Text><Text style={styles.amount}>{money(line.subtotal)}</Text></View>)}
+      {invoice.lines.map((line,index)=><Fragment key={index}>{grouped&&(index===0||line.category!==invoice.lines[index-1].category)&&<View style={styles.category} wrap={false} minPresenceAhead={30}><Text>{line.category??"Other"}</Text></View>}<View style={styles.row} wrap={false} minPresenceAhead={index===invoice.lines.length-1?110:0}><View style={styles.item}><Text>{line.name}{line.unit&&<Text style={styles.unit}> · {line.unit}</Text>}</Text></View><Text style={styles.qty}>{line.quantity}</Text><Text style={styles.rate}>{money(line.price)}</Text><Text style={styles.tax}>{line.taxable?"13%":"N/A"}</Text><Text style={styles.amount}>{money(line.subtotal)}</Text></View></Fragment>)}
     </View>
     <View style={styles.totals} wrap={false} minPresenceAhead={invoice.orders?.length?90:0}><View style={styles.metaRow}><Text>Subtotal</Text><Text>CA${money(invoice.subtotal)}</Text></View><View style={styles.metaRow}><Text>Tax</Text><Text>CA${money(invoice.tax)}</Text></View><View style={[styles.metaRow,styles.total]}><Text>Total</Text><Text>CA${money(invoice.total)}</Text></View>
       {invoice.payment&&!invoice.paymentNeedsReview&&<View style={styles.metaRow}><Text>Balance due</Text><Text>CA${money(invoice.payment==="PAID"?0:invoice.total)}</Text></View>}

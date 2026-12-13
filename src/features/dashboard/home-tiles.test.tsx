@@ -16,9 +16,9 @@ it("opens the admin home on tiles that show what needs attention", async () => {
   db.from.mockImplementation((table: string) => queryResult(null, null, counts[table] ?? 0));
   render(<AdminDashboard />);
   expect(await screen.findByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
-  expect(await within(screen.getByRole("navigation", { name: "Admin areas" })).findByText("1 pickup request")).toBeVisible();
+  expect(await within(screen.getByRole("navigation", { name: "Admin areas" })).findByText("7 to review")).toBeVisible();
   expect(tile("Admin areas", /Branch Orders/)).toHaveAttribute("href", "/admin/orders");
-  expect(tile("Admin areas", /Branch Orders/)).toHaveAccessibleName("Branch Orders, 1 pickup request. Review, prepare and confirm pickups");
+  expect(tile("Admin areas", /Branch Orders/)).toHaveAccessibleName("Branch Orders, 7 to review. Review, prepare and confirm pickups");
   expect(tile("Admin areas", /Daily Stock/)).toHaveTextContent("1 low");
   expect(tile("Admin areas", /Branch Invoices/)).toHaveTextContent("4 to send");
   expect(tile("Admin areas", /Catering/)).toHaveTextContent("2 this week");
@@ -43,14 +43,18 @@ it("shows branch tiles, including whether today's order is placed", async () => 
 it("keeps a count unknown instead of failing when one query errors", async () => {
   db.from.mockImplementation((table: string) => table === "weekly_invoices" ? queryResult(null, { message: "denied" }) : queryResult(null, null, 3));
   const admin = await fetchAdminAttention(new AbortController().signal);
-  expect(admin).toEqual({ openOrders: 3, pickupRequests: 3, cateringThisWeek: 3, invoicesToSend: null, receiptsToReview: 3 });
+  expect(admin).toEqual({ openOrders: 3, pickupRequests: 3, orderReviews: 3, cateringThisWeek: 3, invoicesToSend: null, receiptsToReview: 3 });
   const branch = await fetchBranchAttention("branch-id", new AbortController().signal);
   expect(branch).toEqual({ unpaidInvoices: null, receiptsToReview: 3 });
 });
 
-it("counts open orders on every date when no pickup request is waiting", async () => {
+it("counts open orders on every date when nothing is waiting for review", async () => {
   db.rpc.mockReturnValue(queryResult({ ...summary, pendingOrders: 0 }));
-  db.from.mockImplementation((table: string) => queryResult(null, null, table === "orders" ? 4 : 0));
+  db.from.mockImplementation((table: string) => {
+    const query = queryResult(null, null, table === "orders" ? 4 : 0);
+    query.or.mockReturnValue(queryResult(null, null, 0)); // Review counts are the ones with an or() filter.
+    return query;
+  });
   render(<AdminDashboard />);
   expect(await within(screen.getByRole("navigation", { name: "Admin areas" })).findByText("4 open")).toBeVisible();
 });

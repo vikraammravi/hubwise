@@ -20,6 +20,13 @@ export type Order = Omit<WithDefaults<Row<"orders">, "status" | "order_date" | "
   weekly_invoice_id: string | null;
   pickup_confirmed_by: string | null;
   pickup_confirmed_at: string | null;
+  stock_review_status: "PENDING" | "APPROVED" | null;
+  stock_review_note: string | null;
+  stock_reviewed_at: string | null;
+  delete_request_status: "PENDING" | "REJECTED" | null;
+  delete_request_reason: string | null;
+  delete_requested_at: string | null;
+  delete_review_note: string | null;
 };
 export type OrderLine = WithDefaults<Row<"order_lines">, "final_line_total"> & { invoice_quantity: number | null; invoice_is_taxable: boolean | null; invoice_line_total: number };
 export type CateringFulfillment = "PICKUP" | "DELIVERY";

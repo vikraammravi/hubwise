@@ -5,7 +5,7 @@ import { item, workspace } from "@tests/mocks/fixtures";
 import userEvent from "@testing-library/user-event";
 import { mockViewport } from "@tests/mocks/viewport";
 
-it("tablet cards show stock and quantities with the same limits as desktop",async()=>{
+it("tablet cards show stock and quantities and can go above central stock",async()=>{
   mockViewport(900);const onQuantity=vi.fn();
   const {rerender}=render(<OrderItemsTable items={[item]} inventory={workspace.items} quantities={{[item.id]:1}} onQuantity={onQuantity} loading={false} disabled={false}/>);
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -13,7 +13,7 @@ it("tablet cards show stock and quantities with the same limits as desktop",asyn
   await userEvent.click(screen.getByRole("button",{name:`Increase ${item.name}`}));
   expect(onQuantity).toHaveBeenCalledWith(item,2);
   rerender(<OrderItemsTable items={[item]} inventory={[]} quantities={{[item.id]:item.available_stock}} onQuantity={onQuantity} loading={false} disabled={false}/>);
-  expect(screen.getByRole("button",{name:`Increase ${item.name}`})).toBeDisabled();
+  expect(screen.getByRole("button",{name:`Increase ${item.name}`})).toBeEnabled();
 });
 
 it("desktop at 1024px retains the order table",()=>{
@@ -47,7 +47,7 @@ it.each([390,820,1280])("uses branch counts for status at %spx independently of 
   expect(screen.getByText("Low Stock")).toBeVisible();
   rerender(<OrderItemsTable items={[{...item,available_stock:0,low_stock_threshold:99}]} inventory={[{...workspace.items[0],quantity:3}]} quantities={{}} onQuantity={vi.fn()} loading={false} disabled={false}/>);
   expect(screen.getByText("In Stock")).toBeVisible();
-  expect(screen.getByRole("spinbutton")).toBeDisabled();
+  expect(screen.getByRole("spinbutton")).toBeEnabled();
   rerender(<OrderItemsTable items={[{...item,available_stock:100}]} inventory={[{...workspace.items[0],quantity:0}]} quantities={{}} onQuantity={vi.fn()} loading={false} disabled={false}/>);
   expect(screen.getByText("Out of Stock")).toBeVisible();
 });

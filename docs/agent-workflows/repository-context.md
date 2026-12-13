@@ -72,3 +72,12 @@ The superadmin/operations console deploys only from the `platform` branch (Verce
 ## Product naming — November 23, 2026
 
 The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-only). Ahaa (Aaha Truly South) is its first client, not the product. Platform identity lives in `src/features/platform/brand.ts` (`PLATFORM_NAME`); the package is `hubwise`; the business app's default page title is Hubwise. Ahaa keeps its own logo and warm palette through its branding settings, and `src/components/shared/Logo.tsx` remains Ahaa's logo. The GitHub repository is being renamed from `ahaa-central` to `hubwise` (GitHub redirects the old URL; Vercel projects follow the rename). The planned business-app Vercel project for all clients is `hubwise`, alongside `operations-platform-admin`; the existing `ahaa-central` Vercel project keeps serving www.aahastore.com until Ahaa moves to the shared deployment.
+
+## Order reviews, catering payments and member emails — December 13, 2026
+
+`202612130001_order_review_and_payments.sql` is installed on staging only (backup, rolled-back rehearsal, then rolled-back tests against the installed state). Production needs it before the app that uses it is deployed; keep that gap short, because the older admin UI cannot review orders above stock.
+
+- Orders above central stock are accepted with `stock_review_status='PENDING'`. The kitchen approves or reduces them with `review_order_stock`, which raises central stock only from the number the admin was shown, or rejects them by cancelling. `review_pickup` accepts extras above recorded stock and stops at zero.
+- Branches delete orders only through `request_order_delete` (Submitted at once; Preparing/Ready after `review_order_delete`, which returns deducted stock). Completed or invoiced orders cannot be deleted. `order_deletions` keeps the record.
+- Catering events cannot become Completed with a balance. Past unpaid Confirmed events read "Payment due"; events completed with a balance before this rule stay Completed and editable.
+- `set_business_user_email` (service role only) changes the sign-in email of the acting admin or a branch user. Invoice PDFs group lines by the items' current catalog category.

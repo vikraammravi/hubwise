@@ -67,3 +67,16 @@ it("shows the returned draft immediately and retains rows during a slow upload r
  await act(async () => finish(Response.json({ rows: [draft, purchaseReceipt], count: 2 })));
  await waitFor(() => expect(screen.queryByText("Updating invoices…")).not.toBeInTheDocument());
 });
+it("opens a read-only summary inside the list and closes it again", async () => {
+ render(<ReceiptsPage />);
+ await userEvent.click(await screen.findByRole("button", { name: "Show summary" }));
+ const summary = screen.getByRole("region", { name: "Summary of Bombay Foods" });
+ expect(summary).toHaveTextContent("Rice");
+ expect(summary).toHaveTextContent("INV-104");
+ expect(summary.querySelector("input")).toBeNull();
+ expect(screen.getByRole("link", { name: "Open original" })).toHaveAttribute("href", `/api/receipts/${purchaseReceipt.id}?original=1`);
+ await userEvent.click(screen.getByRole("button", { name: "Hide summary" }));
+ expect(screen.queryByRole("region", { name: "Summary of Bombay Foods" })).not.toBeInTheDocument();
+ await userEvent.click(screen.getByText("Bombay Foods"));
+ expect(screen.getByRole("region", { name: "Summary of Bombay Foods" })).toBeVisible();
+});

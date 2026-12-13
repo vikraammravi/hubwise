@@ -11,8 +11,9 @@ const compile = (file, require = () => { throw new Error("Unexpected import"); }
   }).outputText, { exports, require });
   return exports;
 };
-const catering = compile("src/features/catering/domain.ts");
 const format = compile("src/lib/format.ts");
+const dateRange = compile("src/lib/date-range.ts", () => format);
+const catering = compile("src/features/catering/domain.ts", () => dateRange);
 const invoices = compile("src/features/billing/domain.ts", (name) => name === "@/lib/format" ? format : catering);
 const order = { order_date: "2026-10-10", created_at: "2026-10-10T00:30:00Z", location_id: "branch-a" };
 

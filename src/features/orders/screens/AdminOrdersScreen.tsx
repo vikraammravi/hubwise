@@ -4,18 +4,17 @@ import { CardActions } from "@/components/shared/CardActions";
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { OrderStatusBadges } from "@/features/orders/components/OrderReviewBadges";
 import { PickupApprovalBadge } from "@/features/orders/components/PickupApprovalBadge";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { Banner } from "@/components/shared/Banner";
 import {
-  ORDER_STATUS_BADGE,
   ORDER_STATUS_LABEL,
   nextAdminStatus,
 } from "@/features/orders/domain";
 import type { OrderStatus } from "@/lib/supabase/types";
-import { fetchOrders, updateOrderStatus } from "@/features/orders/admin-data";
+import { fetchOrders, updateOrderStatus, type OrderFilters } from "@/features/orders/admin-data";
 import { fetchLocations } from "@/features/locations/data";
 import { PAGE_SIZE } from "@/lib/pagination";
 import { type OrderWithLocation } from "@/features/orders/admin-data";
@@ -30,6 +29,12 @@ import { useCompactLayout } from "@/lib/useCompactLayout";
 import { Button } from "@/components/ui/button";
 import { BusinessLink, useBusinessHref } from "@/features/workspaces/BusinessLink";
 
+const STATUS_FILTERS: { value: OrderFilters["status"]; label: string }[] = [
+  { value: "ALL", label: "All statuses" },
+  { value: "NEEDS_REVIEW", label: "Needs review" },
+  ...Object.entries(ORDER_STATUS_LABEL).map(([value, label]) => ({ value: value as OrderStatus, label })),
+];
+
 export default function AdminOrdersPage() {
   const router = useRouter();
   const businessHref = useBusinessHref();
@@ -37,8 +42,9 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [branchId,setBranchId]=useState("");const [date,setDate]=useState("");
+  const [status,setStatus]=useState<OrderFilters["status"]>("ALL");
   const branches=useAsyncData(fetchLocations);
-  const load = useCallback((signal: AbortSignal) => fetchOrders({ page, status: "ALL",branchId,startDate:date,endDate:date }, signal), [page,branchId,date]);
+  const load = useCallback((signal: AbortSignal) => fetchOrders({ page, status,branchId,startDate:date,endDate:date }, signal), [page,status,branchId,date]);
   const { data, loading, error: loadError, refresh } = useAsyncData(load, { pollInterval: POLL_INTERVAL });
   const rows = data?.rows ?? null;
 
@@ -56,7 +62,9 @@ export default function AdminOrdersPage() {
     }
   }
 
-  const statusControl=(r:OrderWithLocation)=>r.status === "COMPLETED" ? null : (
+  const statusControl=(r:OrderWithLocation)=>r.status === "COMPLETED" ? null : r.stock_review_status === "PENDING" || r.delete_request_status === "PENDING" ? (
+        <Button asChild><BusinessLink onClick={event=>event.stopPropagation()} href={`/admin/orders/${r.id}`}>Review</BusinessLink></Button>
+      ) : (
         <FormSelect<OrderStatus>
           aria-label={`Status for order ${r.order_number}`}
           value={r.status}
@@ -96,10 +104,7 @@ export default function AdminOrdersPage() {
       key: "status",
       header: "Status",
       render: (r) => (
-        <StatusBadge
-          status={ORDER_STATUS_BADGE[r.status]}
-          label={ORDER_STATUS_LABEL[r.status]}
-        />
+        <OrderStatusBadges order={r} />
       ),
     },
     { key: "approval", header: "Pickup Approval", render: (r) => <PickupApprovalBadge requests={r.pickup_requests ?? []} /> },
@@ -118,12 +123,13 @@ export default function AdminOrdersPage() {
         subtitle="Incoming orders from branches — advance them through the fulfillment flow."
       />
       {(error || loadError || branches.error) && <Banner tone="danger">{error || loadError || branches.error}</Banner>}
-      <FilterBar>
+      <FilterBar columns={3}>
         <div className="space-y-1.5"><Label htmlFor="orders-branch">Branch</Label><FormSelect id="orders-branch" value={branchId} onChange={value=>{setBranchId(value);setPage(0);}} options={[{value:"",label:"All branches"},...(branches.data??[]).filter(branch=>!branch.is_central).map(branch=>({value:branch.id,label:branch.name}))]}/></div>
+        <div className="space-y-1.5"><Label htmlFor="orders-status">Status</Label><FormSelect<OrderFilters["status"]> id="orders-status" value={status} onChange={value=>{setStatus(value);setPage(0);}} options={STATUS_FILTERS}/></div>
         <div className="space-y-1.5"><Label htmlFor="orders-date">Order Date</Label><Input id="orders-date" type="date" className="h-10" value={date} onChange={event=>{setDate(event.target.value);setPage(0);}}/></div>
       </FilterBar>
       {compact?<RecordCards data={rows} loading={loading} rowKey={row=>row.id} emptyTitle="No branch orders yet">{row=><>
-        <div className="flex items-start justify-between gap-2"><div><h3 className="font-medium">Order #{row.order_number}</h3><p className="text-sm break-words">{row.locations?.name??"—"}</p></div><StatusBadge status={ORDER_STATUS_BADGE[row.status]} label={ORDER_STATUS_LABEL[row.status]}/></div>
+        <div className="flex items-start justify-between gap-2"><div><h3 className="font-medium">Order #{row.order_number}</h3><p className="text-sm break-words">{row.locations?.name??"—"}</p></div><OrderStatusBadges order={row}/></div>
         <p className="text-xs text-muted-foreground">Submitted: {formatDate(row.created_at)} · Pickup: {row.pickup_date ? formatDate(row.pickup_date) : "—"}</p>
         <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted-foreground">Requested</dt><dd>{formatMoney(row.total_amount)}</dd></div><div><dt className="text-xs text-muted-foreground">Final</dt><dd>{formatMoney(row.final_total_amount)}</dd></div></dl>
         <div><p className="text-xs text-muted-foreground">Pickup Approval</p><PickupApprovalBadge requests={row.pickup_requests??[]}/></div>

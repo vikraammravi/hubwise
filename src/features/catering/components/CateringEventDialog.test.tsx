@@ -7,11 +7,11 @@ import { CateringEventDialog } from "@/features/catering/components/CateringEven
 import { db, queryResult } from "@tests/mocks/supabase";
 
 it("catering edits recalculate the balance",async()=>{
-  const query=queryResult(null);db.from.mockReturnValue(query);render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()}/>);const advance=screen.getByLabelText(/Advance Paid/i);await userEvent.clear(advance);await userEvent.type(advance,"40");await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));expect(query.update).toHaveBeenCalledWith(expect.objectContaining({advance_paid:40,balance_due:60}));
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()}/>);const advance=screen.getByLabelText(/Advance Paid/i);await userEvent.clear(advance);await userEvent.type(advance,"40");await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));expect(query.update).toHaveBeenCalledWith(expect.objectContaining({advance_paid:40,balance_due:60}));
 });
 
 it("defaults to pickup and requires an address only for delivery",async()=>{
-  const query=queryResult(null);db.from.mockReturnValue(query);
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);
   render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()}/>);
   expect(screen.getByLabelText(/Pickup or Delivery/)).toHaveValue("PICKUP");
   expect(screen.queryByLabelText(/Delivery Address/)).not.toBeInTheDocument();
@@ -25,7 +25,7 @@ it("defaults to pickup and requires an address only for delivery",async()=>{
 });
 
 it("loads saved delivery details and clears the stored address when changed to pickup",async()=>{
-  const query=queryResult(null);db.from.mockReturnValue(query);
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);
   render(<CateringEventDialog event={deliveryCateringEvent} locationId="branch" open onOpenChange={vi.fn()}/>);
   expect(screen.getByLabelText(/Delivery Address/)).toHaveValue(deliveryCateringEvent.delivery_address);
   await userEvent.selectOptions(screen.getByLabelText(/Pickup or Delivery/),"PICKUP");
@@ -35,7 +35,7 @@ it("loads saved delivery details and clears the stored address when changed to p
 });
 
 it("creates a delivery booking and resets the next booking to pickup",async()=>{
-  const query=queryResult(null);db.from.mockReturnValue(query);
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);
   render(<CateringEventDialog locationId="branch" open onOpenChange={vi.fn()}/>);
   await userEvent.type(screen.getByLabelText(/Customer Name/),deliveryCateringEvent.customer_name);
   await userEvent.type(screen.getByLabelText(/Customer Phone/),deliveryCateringEvent.customer_phone);
@@ -47,4 +47,36 @@ it("creates a delivery booking and resets the next booking to pickup",async()=>{
   await userEvent.click(screen.getByRole("button",{name:"Create Event"}));
   expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({location_id:"branch",fulfillment_method:"DELIVERY",delivery_address:deliveryCateringEvent.delivery_address}));
   expect(screen.getByLabelText(/Pickup or Delivery/)).toHaveValue("PICKUP");
+});
+
+it("stops an unpaid event from being completed and offers to mark it paid",async()=>{
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);
+  render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()}/>);
+  expect(screen.queryByText(/can’t be completed yet/)).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Status"),"COMPLETED");
+  expect(screen.getByText(/80\.00 is still due, so this event can’t be completed yet/)).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));
+  expect(query.update).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button",{name:"Mark as Paid in Full"}));
+  expect(screen.queryByText(/can’t be completed yet/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));
+  expect(query.update).toHaveBeenCalledWith(expect.objectContaining({status:"COMPLETED",advance_paid:100,balance_due:0}));
+});
+
+it("still edits an event that was completed with a balance before the rule",async()=>{
+  const query=queryResult([{id:"saved"}]);db.from.mockReturnValue(query);
+  render(<CateringEventDialog event={{...event,status:"COMPLETED"}} locationId="branch" open onOpenChange={vi.fn()}/>);
+  await userEvent.type(screen.getByLabelText("Notes"),"Called again");
+  await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));
+  expect(query.update).toHaveBeenCalledWith(expect.objectContaining({status:"COMPLETED",balance_due:80,notes:"Called again"}));
+});
+
+it("does not save over a payment recorded while the event was open",async()=>{
+  const query=queryResult([]);db.from.mockReturnValue(query);const onSaved=vi.fn();
+  render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()} onSaved={onSaved}/>);
+  await userEvent.type(screen.getByLabelText("Notes"),"Late note");
+  await userEvent.click(screen.getByRole("button",{name:"Save Changes"}));
+  expect(query.eq).toHaveBeenCalledWith("advance_paid",event.advance_paid);
+  expect(await screen.findByText(/This booking changed while you were editing/)).toBeVisible();
+  expect(onSaved).not.toHaveBeenCalled();
 });
