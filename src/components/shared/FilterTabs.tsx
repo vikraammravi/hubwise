@@ -22,7 +22,7 @@ export function FilterTabs<T extends string>({
   return (
     <div
       className={cn(
-        "flex items-center gap-1 border-b border-border overflow-x-auto",
+        "flex items-center gap-1 border-b border-border overflow-x-auto overflow-y-hidden",
         className,
       )}
     >
