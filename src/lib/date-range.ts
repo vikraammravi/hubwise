@@ -20,19 +20,3 @@ export function businessDayStart(date:string,followingDay=false):string {
   }
   return new Date(timestamp).toISOString();
 }
-
-export type Period = "day" | "week" | "month";
-const dateText=(date:Date)=>date.toISOString().slice(0,10);
-/** First and last date of the day, week (Sunday to Saturday) or month that contains `date` (YYYY-MM-DD). */
-export function periodRange(period:Period,date:string):{start:string;end:string} {
-  if(period==="day")return {start:date,end:date};
-  const [year,month,day]=date.split("-").map(Number);
-  if(period==="month")return {start:dateText(new Date(Date.UTC(year,month-1,1))),end:dateText(new Date(Date.UTC(year,month,0)))};
-  const weekday=new Date(Date.UTC(year,month-1,day)).getUTCDay();
-  return {start:dateText(new Date(Date.UTC(year,month-1,day-weekday))),end:dateText(new Date(Date.UTC(year,month-1,day-weekday+6)))};
-}
-/** The same kind of period before or after. A month moves to its first day, so the 31st never skips one. */
-export function shiftPeriod(period:Period,date:string,step:1|-1):string {
-  const [year,month,day]=date.split("-").map(Number);
-  return dateText(period==="month"?new Date(Date.UTC(year,month-1+step,1)):new Date(Date.UTC(year,month-1,day+step*(period==="week"?7:1))));
-}

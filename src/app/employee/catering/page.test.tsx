@@ -13,7 +13,7 @@ it("employees use the same catering screen and are scoped to their assigned bran
   await waitFor(()=>expect(screen.getByRole("button",{name:"Add Event"})).toBeEnabled());
   await waitFor(()=>expect(query.eq).toHaveBeenCalledWith("location_id",profile.location_id));
   expect(screen.getByLabelText("Status")).toHaveValue("CONFIRMED");
-  expect(screen.getByLabelText("Event Date")).toBeVisible();
+  expect(screen.getByLabelText("Start Date")).toBeVisible();expect(screen.getByLabelText("End Date")).toBeVisible();
 });
 
 it("a saved employee booking becomes visible even when the page was filtered to Confirmed",async()=>{
@@ -33,6 +33,6 @@ it("a saved employee booking becomes visible even when the page was filtered to 
   await userEvent.type(dialog.getByLabelText(/Guest Count/),"20");await userEvent.type(dialog.getByLabelText(/Total \(CA/),"100");
   await userEvent.click(dialog.getByRole("button",{name:"Create Event"}));
   await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(screen.getByLabelText("Status")).toHaveValue("INQUIRY");expect(screen.getByLabelText("Date")).toHaveValue("2020-11-01");
+  expect(screen.getByLabelText("Status")).toHaveValue("INQUIRY");expect(screen.getByLabelText("Start Date")).toHaveValue("2020-11-01");expect(screen.getByLabelText("End Date")).toHaveValue("2020-11-01");
   expect(await screen.findByText(cateringEvent.customer_name)).toBeVisible();expect(screen.getByText(/Booking saved. Showing Inquiry/)).toBeVisible();
 });

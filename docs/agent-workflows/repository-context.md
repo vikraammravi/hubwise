@@ -75,7 +75,7 @@ The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-onl
 
 ## Branch catalog — December 14, 2026
 
-- `202612140001_branch_hidden_items.sql` (staging only; apply on production before its app) stores the items a branch turned off. No row means on, so new items are on.
+- `202612140001_branch_hidden_items.sql` (installed on staging and production; released at `d69d064`) stores the items a branch turned off. No row means on, so new items are on.
 - Place Order has Order and My Catalog tabs for branch managers. It is only a display choice: the kitchen cannot see it, and stock, inventory counts, the kitchen catalog and placed orders ignore it. Editing a Submitted order still shows that order's items.
 - `useBranchItems` belongs to the page, not the tab. If the list cannot load, every item is shown, so ordering never depends on it.
 - On phones the branch name is under the Home greeting (`BranchDashboardScreen`), not in the header.
