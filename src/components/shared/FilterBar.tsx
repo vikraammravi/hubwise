@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Search, SlidersHorizontal } from "lucide-react";
 
+// Focusing the first field would open the phone keyboard over the filters, so focus the sheet itself.
+function focusSheet(event:Event){
+  event.preventDefault();
+  (event.currentTarget as HTMLElement|null)?.focus();
+}
+
 // Min-width constraints keep date inputs and long option labels inside each column.
 export function FilterBar({columns=2,className,children,...props}:ComponentProps<"div">&{columns?:2|3|4}) {
   const compact=useCompactLayout();
@@ -19,7 +25,7 @@ export function FilterBar({columns=2,className,children,...props}:ComponentProps
   if(!compact)return <div {...props}>{fields}</div>;
   return <div {...props} className="sticky top-14 z-20 min-w-0 max-w-full bg-background/95 py-2 backdrop-blur-sm">
     <Button variant="outline" className="h-11 w-full justify-between" onClick={()=>setOpen(true)}><span className="flex items-center gap-2"><Search className="size-4"/>Search &amp; filters</span><SlidersHorizontal className="size-4"/></Button>
-    <Sheet open={open} onOpenChange={setOpen}><SheetContent side="bottom" className="mx-auto w-full min-w-0 max-h-[85dvh] max-w-2xl overflow-hidden rounded-t-2xl" aria-describedby={undefined}>
+    <Sheet open={open} onOpenChange={setOpen}><SheetContent side="bottom" className="mx-auto w-full min-w-0 max-h-[85dvh] max-w-2xl overflow-hidden rounded-t-2xl outline-none" aria-describedby={undefined} onOpenAutoFocus={focusSheet}>
       <SheetHeader><SheetTitle>Search &amp; filters</SheetTitle><SheetDescription>Changes apply as you update the fields.</SheetDescription></SheetHeader>
       <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto px-4 pb-2">{fields}</div>
       <div className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"><Button className="h-11 w-full" onClick={()=>setOpen(false)}>Show results</Button></div>
