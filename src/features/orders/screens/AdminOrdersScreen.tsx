@@ -147,6 +147,8 @@ export default function AdminOrdersPage() {
         <div><p className="text-xs text-muted-foreground">Pickup Approval</p><PickupApprovalBadge requests={row.pickup_requests??[]}/></div>
         <CardActions className="border-t pt-3">{statusControl(row)}<Button asChild variant="outline"><BusinessLink href={`/admin/orders/${row.id}`}>View Order</BusinessLink></Button>{deleteControl(row)}</CardActions>
       </>}</RecordCards>:<DataTable
+        // Tighter columns on laptops keep the status menu and Delete in view without scrolling sideways.
+        tableClassName="max-2xl:[&_:is(th,td)]:px-1.5 max-2xl:[&_:is(th,td):first-child]:pl-3"
         data={rows}
         columns={columns}
         loading={loading}
