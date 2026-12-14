@@ -60,6 +60,8 @@ export function AppShell({
   const section = showSidebar ? activeNavLabel(entries, pathname ?? "", businessHref) : null;
   // Home has no section; the page may name itself (the branch name on branch Home).
   const headerTitle = section ?? (isHome ? pageTitle : null);
+  // On phones it would sit right against the logo, so the Home page shows it under the greeting instead.
+  const titleOnPhones = !!section;
   // The bottom bar is for moving between sections; Home is the tiles, so it is not shown there.
   const bottomNav = isHome ? null : mobileNav;
 
@@ -90,7 +92,7 @@ export function AppShell({
         </div>
         {headerTitle && <>
           <span aria-hidden className="mx-1 hidden h-6 w-px bg-border sm:block lg:hidden" />
-          <p className="min-w-0 truncate text-base font-semibold text-forest sm:text-lg lg:pl-8 lg:text-xl">{headerTitle}</p>
+          <p className={`min-w-0 truncate text-base font-semibold text-forest sm:text-lg lg:pl-8 lg:text-xl ${titleOnPhones ? "" : "max-sm:hidden"}`}>{headerTitle}</p>
         </>}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <div className="hidden min-w-0 text-right sm:block">

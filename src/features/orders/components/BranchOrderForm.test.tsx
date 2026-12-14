@@ -8,7 +8,7 @@ import { item,profile,submittedOrderForEdit,workspace } from "@tests/mocks/fixtu
 function setup(status="SUBMITTED"){
   db.auth.getUser.mockResolvedValue({data:{user:{id:profile.id}},error:null});
   const orders=queryResult({...submittedOrderForEdit,status});
-  db.from.mockImplementation(table=>table==="profiles"?queryResult(profile):table==="catalog_items"?queryResult([{...item,default_price:25}]):orders);
+  db.from.mockImplementation(table=>table==="profiles"?queryResult(profile):table==="catalog_items"?queryResult([{...item,default_price:25}]):table==="branch_hidden_items"?queryResult([{item_id:item.id}]):orders);
   db.rpc.mockImplementation(name=>queryResult(name==="branch_inventory_workspace"?workspace:null));
   return orders;
 }
@@ -42,6 +42,7 @@ it("retains the edited quantities if central kitchen advances the order before s
 
 it("filters by branch inventory rather than central availability",async()=>{
   setup();
+  db.from.mockImplementation(table=>table==="profiles"?queryResult(profile):table==="catalog_items"?queryResult([item]):queryResult([]));
   db.rpc.mockImplementation(name=>queryResult(name==="branch_inventory_workspace"?{...workspace,items:[{...workspace.items[0],quantity:1}]}:null));
   render(<BranchOrderForm/>);
   await screen.findByLabelText(`Order quantity for ${item.name}`);

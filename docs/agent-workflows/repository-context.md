@@ -73,13 +73,20 @@ The superadmin/operations console deploys only from the `platform` branch (Verce
 
 The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-only). Ahaa (Aaha Truly South) is its first client, not the product. Platform identity lives in `src/features/platform/brand.ts` (`PLATFORM_NAME`); the package is `hubwise`; the business app's default page title is Hubwise. Ahaa keeps its own logo and warm palette through its branding settings, and `src/components/shared/Logo.tsx` remains Ahaa's logo. The GitHub repository is being renamed from `ahaa-central` to `hubwise` (GitHub redirects the old URL; Vercel projects follow the rename). The planned business-app Vercel project for all clients is `hubwise`, alongside `operations-platform-admin`; the existing `ahaa-central` Vercel project keeps serving www.aahastore.com until Ahaa moves to the shared deployment.
 
+## Branch catalog — December 14, 2026
+
+- `202612140001_branch_hidden_items.sql` (staging only; apply on production before its app) stores the items a branch turned off. No row means on, so new items are on.
+- Place Order has Order and My Catalog tabs for branch managers. It is only a display choice: the kitchen cannot see it, and stock, inventory counts, the kitchen catalog and placed orders ignore it. Editing a Submitted order still shows that order's items.
+- `useBranchItems` belongs to the page, not the tab. If the list cannot load, every item is shown, so ordering never depends on it.
+- On phones the branch name is under the Home greeting (`BranchDashboardScreen`), not in the header.
+
 ## Order reviews, catering payments and member emails — December 13, 2026
 
-`202612130001_order_review_and_payments.sql` is installed on staging only (backup, rolled-back rehearsal, then rolled-back tests against the installed state). Production needs it before the app that uses it is deployed; keep that gap short, because the older admin UI cannot review orders above stock.
+`202612130001_order_review_and_payments.sql`, `202612130002_admin_delete_order.sql` and `202612130003_lighter_order_admin.sql` are installed on staging and, since 2026-12-13, on production (backup, rolled-back rehearsal, one transaction). `main` and `platform` were then released at `df3b753`.
 
-- Orders above central stock are accepted with `stock_review_status='PENDING'`, shown as "Above stock". Since `202612130003_lighter_order_admin.sql` (apply after the two above and before its app) this is only a label: the order can go straight to Ready, which deducts stock and stops at zero, and Preparing is optional. The kitchen can still reduce quantities with `review_order_stock`, which raises central stock only from the number the admin was shown, or reject the order by cancelling. `review_pickup` accepts extras above recorded stock and stops at zero.
+- Orders above central stock are accepted with `stock_review_status='PENDING'`, shown as "Above stock". Since `202612130003_lighter_order_admin.sql` this is only a label: the order can go straight to Ready, which deducts stock and stops at zero, and Preparing is optional. The kitchen can still reduce quantities with `review_order_stock`, which raises central stock only from the number the admin was shown, or reject the order by cancelling. `review_pickup` accepts extras above recorded stock and stops at zero.
 - Branches delete orders only through `request_order_delete` (Submitted at once; Preparing/Ready after `review_order_delete`, which returns deducted stock). Completed or invoiced orders cannot be deleted. `order_deletions` keeps the record.
-- Admins delete the same orders directly with `delete_order_as_admin` (`202612130002_admin_delete_order.sql`, installed on staging only; apply before its app). Only a Ready order returns stock; an open branch request, pickup review or return must be settled first.
+- Admins delete the same orders directly with `delete_order_as_admin` (`202612130002_admin_delete_order.sql`). Only a Ready order returns stock; an open branch request, pickup review or return must be settled first.
 - `supabase/tests/pickup_date.sql`, `combined_invoice_controls.sql` and `checked_invoice_preview.sql` have no transaction of their own: run directly, they save test data. Always wrap them in `begin; … rollback;`.
 - Catering events cannot become Completed with a balance. Past unpaid Confirmed events read "Payment due"; events completed with a balance before this rule stay Completed and editable.
 - `set_business_user_email` (service role only) changes the sign-in email of the acting admin or a branch user. Invoice PDFs group lines by the items' current catalog category.

@@ -86,6 +86,18 @@ it("keeps the page's own heading on Home, where the header shows no section", as
   expect(screen.getByRole("heading", { level: 1, name: "Home" })).not.toHaveClass("sr-only");
 });
 
+it("leaves the branch name out of the phone header, but keeps section names there", async () => {
+  const { useHeaderTitle } = await import("./ShellHeading");
+  function Page() { useHeaderTitle("Aaha Oshawa"); return <p>Tiles</p>; }
+  route.pathname = "/branch/home";
+  const { unmount } = render(<BranchShell><Page /></BranchShell>);
+  expect(within(screen.getByRole("banner")).getByText("Aaha Oshawa")).toHaveClass("max-sm:hidden");
+  unmount();
+  route.pathname = "/branch/order";
+  render(<BranchShell><Page /></BranchShell>);
+  expect(within(screen.getByRole("banner")).getByText("Place Order")).not.toHaveClass("max-sm:hidden");
+});
+
 it("keeps Home centred in the branch bar and puts further sections under More", () => {
   route.pathname = "/branch/catering";
   render(<BranchShell><p>Catering</p></BranchShell>);

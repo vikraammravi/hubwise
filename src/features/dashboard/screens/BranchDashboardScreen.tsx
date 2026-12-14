@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { MapPin } from "lucide-react";
 import { useGreeting } from "@/lib/useGreeting";
 import { Banner } from "@/components/shared/Banner";
 import { TileGrid, type HomeTile } from "@/components/shared/TileGrid";
@@ -42,9 +43,15 @@ export default function BranchHomePage() {
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-4 lg:space-y-6">
-      <h1 className="text-forest text-xl font-semibold heading-tight sm:text-2xl">
-        {greeting}{profile?.full_name ? `, ${profile.full_name.trim().split(/\s+/)[0]}` : ""}
-      </h1>
+      <div>
+        <h1 className="text-forest text-xl font-semibold heading-tight sm:text-2xl">
+          {greeting}{profile?.full_name ? `, ${profile.full_name.trim().split(/\s+/)[0]}` : ""}
+        </h1>
+        {/* Phones only: wider screens show the branch in the header. The height is kept while it loads. */}
+        <p className="mt-1 flex min-h-5 items-center gap-1.5 text-sm font-medium text-muted-foreground sm:hidden">
+          {data?.branch?.name && <><MapPin aria-hidden className="size-4 shrink-0 text-saffron" /><span className="min-w-0 truncate">{data.branch.name}</span></>}
+        </p>
+      </div>
       {pageError && <Banner tone="danger">{pageError}</Banner>}
       <TileGrid label="Branch areas" tiles={tiles} loading={showLoading} />
     </div>
