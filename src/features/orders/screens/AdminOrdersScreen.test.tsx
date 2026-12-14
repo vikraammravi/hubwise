@@ -43,14 +43,14 @@ it("filters branch orders by branch and date before pagination",async()=>{
   expect(query.range).toHaveBeenLastCalledWith(0,24);
 });
 
-it.each([390,820,1280])("shows completed pickup date without a status dropdown at %spx",async width=>{
+it.each([390,820,1440])("shows completed pickup date without a status dropdown at %spx",async width=>{
   mockViewport(width);
   const completed={...order,status:"COMPLETED",pickup_date:"2026-10-14",created_at:"2026-10-12T12:00:00Z",locations:{name:branch.name},pickup_requests:[]};
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([completed],null,1));
   render(<AdminOrders/>);
   expect(await screen.findByText("Completed",{ignore:"option"})).toBeVisible();
   expect(screen.queryByLabelText(`Status for order ${order.order_number}`)).not.toBeInTheDocument();
-  if(width===1280){
+  if(width===1440){
     expect(screen.getByRole("columnheader",{name:"Pickup Date"})).toBeVisible();
     expect(screen.getByText("Oct 14, 2026")).toBeVisible();
     expect(screen.getByText("Oct 12, 2026")).toBeVisible();
@@ -79,7 +79,7 @@ it("sends an order with a delete request to its review instead of a status chang
   expect(screen.queryByLabelText(`Status for order ${order.order_number}`)).not.toBeInTheDocument();
 });
 
-it.each([390,1280])("marks an order above stock Ready with one tap at %spx",async width=>{
+it.each([390,1440])("marks an order above stock Ready with one tap at %spx",async width=>{
   mockViewport(width);router.push.mockClear();
   const query=queryResult([{...order,status:"SUBMITTED",stock_review_status:"PENDING",locations:{name:branch.name},pickup_requests:[]}],null,1);
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
@@ -95,7 +95,7 @@ const changedPickup={id:"request",status:"PENDING",return_status:null,requested_
   {order_line_id:"less",prepared_quantity:4,pickup_quantity:1,catalog_items:{name:"Sambar"}},
   {order_line_id:"same",prepared_quantity:2,pickup_quantity:2,catalog_items:{name:"Kurma"}},
 ]};
-it.each([390,1280])("shows what changed at pickup and approves it with one tap at %spx",async width=>{
+it.each([390,1440])("shows what changed at pickup and approves it with one tap at %spx",async width=>{
   mockViewport(width);router.push.mockClear();
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"READY",pickup_approval_status:"PENDING",locations:{name:branch.name},pickup_requests:[changedPickup]}],null,1));
   db.rpc.mockReturnValue(queryResult("APPROVED"));
@@ -110,8 +110,16 @@ it.each([390,1280])("shows what changed at pickup and approves it with one tap a
   expect(router.push).not.toHaveBeenCalled();
 });
 
+it.each([[1024,0],[1280,0],[1439,0],[1440,1]])("uses cards where the table would hide its buttons: %spx",async(width,tables)=>{
+  mockViewport(width);
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"SUBMITTED",locations:{name:branch.name},pickup_requests:[]}],null,1));
+  render(<AdminOrders/>);
+  expect(await screen.findByRole("button",{name:`Mark order ${order.order_number} Ready`})).toBeVisible();
+  expect(screen.queryAllByRole("table")).toHaveLength(tables);
+});
+
 it("does not open the order when it is tapped again while saving",async()=>{
-  mockViewport(1280);router.push.mockClear();
+  mockViewport(1440);router.push.mockClear();
   const query=queryResult([{...order,status:"SUBMITTED",locations:{name:branch.name},pickup_requests:[]}],null,1);
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
   query.update.mockReturnValue({eq:()=>new Promise(()=>{})});
@@ -135,7 +143,7 @@ it("says why when a pickup cannot be approved",async()=>{
 });
 
 it("shows an empty pickup date for a ready order and keeps its status selector",async()=>{
-  mockViewport(1280);
+  mockViewport(1440);
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"READY",pickup_date:null,locations:{name:branch.name},pickup_requests:[]}],null,1));
   render(<AdminOrders/>);
   expect(await screen.findByLabelText(`Status for order ${order.order_number}`)).toBeEnabled();
@@ -144,7 +152,7 @@ it("shows an empty pickup date for a ready order and keeps its status selector",
   expect(screen.getByRole("row",{name:/#12/}).querySelectorAll("td")[index]).toHaveTextContent("—");
 });
 
-it.each([390,1280])("deletes an order from the list without opening it at %spx",async width=>{
+it.each([390,1440])("deletes an order from the list without opening it at %spx",async width=>{
   mockViewport(width);router.push.mockClear();
   const query=queryResult([{...order,status:"PREPARING",locations:{name:branch.name},pickup_requests:[]}],null,1);
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);

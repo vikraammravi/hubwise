@@ -49,7 +49,7 @@ const STATUS_CHOICES: Record<OrderStatus, OrderStatus[]> = {
 export default function AdminOrdersPage() {
   const router = useRouter();
   const businessHref = useBusinessHref();
-  const compact=useCompactLayout();
+  const compact=useCompactLayout(true); // Cards on laptops too: the table is too wide there to keep its buttons in view.
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export default function AdminOrdersPage() {
     if(r.status==="COMPLETED")return null;
     if(r.delete_request_status==="PENDING")return <Button asChild><BusinessLink onClick={event=>event.stopPropagation()} href={`/admin/orders/${r.id}`}>Review</BusinessLink></Button>;
     if(pickup)return <Button disabled={savingId!==null} aria-label={`Approve pickup for order ${r.order_number}`} onClick={event=>{event.stopPropagation();void approvePickup(r,pickup);}}>Approve</Button>;
-    return <>
+    return <div className={compact?"contents":"flex flex-col gap-1.5"}>
         {next&&<Button disabled={savingId!==null} aria-label={`Mark order ${r.order_number} Ready`} onClick={event=>{event.stopPropagation();void updateStatus(r.id,next);}}>Mark Ready</Button>}
         <FormSelect<OrderStatus>
           aria-label={`Status for order ${r.order_number}`}
@@ -107,7 +107,7 @@ export default function AdminOrdersPage() {
           onChange={value=>updateStatus(r.id,value)}
           options={STATUS_CHOICES[r.status].map(value=>({value,label:ORDER_STATUS_LABEL[value]}))}
         />
-      </>;
+      </div>;
   };
   async function orderDeleted(order:OrderWithLocation) {
     setError(null);setNotice(`Order #${order.order_number} was deleted.`);
@@ -179,7 +179,7 @@ export default function AdminOrdersPage() {
         <div><p className="text-xs text-muted-foreground">Pickup Approval</p>{pickupApproval(row)}</div>
         <CardActions className="border-t pt-3">{statusControl(row)}<Button asChild variant="outline"><BusinessLink href={`/admin/orders/${row.id}`}>View Order</BusinessLink></Button>{deleteControl(row)}</CardActions>
       </>}</RecordCards>:<DataTable
-        // Tighter columns on laptops keep the status menu and Delete in view without scrolling sideways.
+        // Tighter columns on smaller desktops keep the buttons in view without scrolling sideways.
         tableClassName="max-2xl:[&_:is(th,td)]:px-1.5 max-2xl:[&_:is(th,td):first-child]:pl-3"
         data={rows}
         columns={columns}
