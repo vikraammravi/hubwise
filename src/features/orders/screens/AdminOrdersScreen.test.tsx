@@ -99,3 +99,29 @@ it("shows an empty pickup date for a ready order and keeps its status selector",
   const index=screen.getAllByRole("columnheader").findIndex(header=>header.textContent==="Pickup Date");
   expect(screen.getByRole("row",{name:/#12/}).querySelectorAll("td")[index]).toHaveTextContent("—");
 });
+
+it.each([390,1280])("deletes an order from the list without opening it at %spx",async width=>{
+  mockViewport(width);router.push.mockClear();
+  const query=queryResult([{...order,status:"PREPARING",locations:{name:branch.name},pickup_requests:[]}],null,1);
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
+  db.rpc.mockReturnValue(queryResult(null));
+  render(<AdminOrders/>);
+  await userEvent.click(await screen.findByRole("button",{name:`Delete order ${order.order_number}`}));
+  expect(db.rpc).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button",{name:"Delete Order"}));
+  expect(await screen.findByText(`Order #${order.order_number} was deleted.`)).toBeVisible();
+  expect(db.rpc).toHaveBeenCalledWith("delete_order_as_admin",{p_order_id:order.id,p_reason:""});
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+it("offers no delete for completed orders, and keeps the dialog open when a delete is refused",async()=>{
+  const query=queryResult([{...order,status:"SUBMITTED",locations:{name:branch.name},pickup_requests:[]},{...order,id:"done",order_number:99,status:"COMPLETED",locations:{name:branch.name},pickup_requests:[]}],null,2);
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
+  db.rpc.mockReturnValue(queryResult(null,{message:"Completed or invoiced orders cannot be deleted."}));
+  render(<AdminOrders/>);
+  await userEvent.click(await screen.findByRole("button",{name:`Delete order ${order.order_number}`}));
+  expect(screen.queryByRole("button",{name:"Delete order 99",hidden:true})).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button",{name:"Delete Order"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("cannot be deleted");
+  expect(screen.queryByText(/was deleted/)).not.toBeInTheDocument();
+});

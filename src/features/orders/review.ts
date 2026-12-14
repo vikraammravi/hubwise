@@ -32,6 +32,12 @@ export async function requestOrderDelete(orderId: string, reason: string): Promi
   return data;
 }
 
+/** Admin: removes the order without a branch request. The database returns a Ready order's stock. */
+export async function deleteOrderAsAdmin(orderId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("delete_order_as_admin", { p_order_id: orderId, p_reason: reason });
+  if (error) throw new Error(error.message);
+}
+
 export async function withdrawOrderDelete(orderId: string): Promise<void> {
   const { error } = await supabase.rpc("withdraw_order_delete", { p_order_id: orderId });
   if (error) throw new Error(error.message);

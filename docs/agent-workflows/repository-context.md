@@ -79,5 +79,7 @@ The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-onl
 
 - Orders above central stock are accepted with `stock_review_status='PENDING'`. The kitchen approves or reduces them with `review_order_stock`, which raises central stock only from the number the admin was shown, or rejects them by cancelling. `review_pickup` accepts extras above recorded stock and stops at zero.
 - Branches delete orders only through `request_order_delete` (Submitted at once; Preparing/Ready after `review_order_delete`, which returns deducted stock). Completed or invoiced orders cannot be deleted. `order_deletions` keeps the record.
+- Admins delete the same orders directly with `delete_order_as_admin` (`202612130002_admin_delete_order.sql`, installed on staging only; apply before its app). Only a Ready order returns stock; an open branch request, pickup review or return must be settled first.
+- `supabase/tests/pickup_date.sql`, `combined_invoice_controls.sql` and `checked_invoice_preview.sql` have no transaction of their own: run directly, they save test data. Always wrap them in `begin; … rollback;`.
 - Catering events cannot become Completed with a balance. Past unpaid Confirmed events read "Payment due"; events completed with a balance before this rule stay Completed and editable.
 - `set_business_user_email` (service role only) changes the sign-in email of the acting admin or a branch user. Invoice PDFs group lines by the items' current catalog category.

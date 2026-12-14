@@ -151,3 +151,21 @@ it.each([
 ])("offers deletion for %o: %s", (changes, allowed) => {
   expect(canDeleteOrder({ ...order, ...changes } as Order)).toBe(allowed);
 });
+
+it("lets an admin delete a Ready order at once, saying its stock comes back", async () => {
+  db.rpc.mockReturnValue(queryResult(null));
+  show({ status: "READY" }, true);
+  await userEvent.click(await screen.findByRole("button", { name: "Delete Order" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/go back into central stock/)).toBeVisible();
+  await userEvent.type(dialog.getByLabelText("Reason"), "Duplicate");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete Order" }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/admin/orders"));
+  expect(db.rpc).toHaveBeenCalledWith("delete_order_as_admin", { p_order_id: order.id, p_reason: "Duplicate" });
+});
+
+it("answers a branch's delete request in its own panel, not with a second delete button", async () => {
+  show({ status: "READY", delete_request_status: "PENDING" }, true);
+  expect(await screen.findByRole("button", { name: "Approve and Delete" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Delete Order" })).not.toBeInTheDocument();
+});

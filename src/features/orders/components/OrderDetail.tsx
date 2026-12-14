@@ -215,7 +215,7 @@ export function OrderDetail({
   const pickupChanged = pickupHasChanges(lines, pickupQuantities);
   const pickupValid = pickupQuantitiesValid(lines, pickupQuantities);
   const canCancel = !canEdit && order.status === "SUBMITTED";
-  const canDelete = !canEdit && canDeleteOrder(order, returnPending);
+  const canDelete = canDeleteOrder(order, returnPending);
   const ordersPath = businessHref(canEdit ? "/admin/orders" : "/branch/invoices");
 
   // Live preview of the total based on current in-flight edits.
@@ -477,8 +477,8 @@ export function OrderDetail({
               />
             )}
             </div>}
-            {canDelete && <DeleteOrderDialog order={order} onDone={async result => { if (result === "DELETED") router.push(ordersPath); else await load(true); }}
-              trigger={<Button variant="outline" className="mt-2 w-full min-h-11 text-destructive"><Trash2 className="size-4" /> {deletesAtOnce(order) ? "Delete Order" : "Ask to Delete Order"}</Button>} />}
+            {canDelete && <DeleteOrderDialog order={order} asAdmin={canEdit} onDone={async result => { if (result === "DELETED") router.push(ordersPath); else await load(true); }}
+              trigger={<Button variant="outline" className="mt-2 w-full min-h-11 text-destructive"><Trash2 className="size-4" /> {canEdit || deletesAtOnce(order) ? "Delete Order" : "Ask to Delete Order"}</Button>} />}
           </CardContent>
         </Card>
       </div>

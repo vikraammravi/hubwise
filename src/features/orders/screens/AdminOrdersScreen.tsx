@@ -4,6 +4,9 @@ import { CardActions } from "@/components/shared/CardActions";
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
+import { DeleteOrderDialog } from "@/features/orders/components/DeleteOrderDialog";
+import { canDeleteOrder } from "@/features/orders/review";
 import { OrderStatusBadges } from "@/features/orders/components/OrderReviewBadges";
 import { PickupApprovalBadge } from "@/features/orders/components/PickupApprovalBadge";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -16,7 +19,7 @@ import {
 import type { OrderStatus } from "@/lib/supabase/types";
 import { fetchOrders, updateOrderStatus, type OrderFilters } from "@/features/orders/admin-data";
 import { fetchLocations } from "@/features/locations/data";
-import { PAGE_SIZE } from "@/lib/pagination";
+import { lastPage, PAGE_SIZE } from "@/lib/pagination";
 import { type OrderWithLocation } from "@/features/orders/admin-data";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { Label } from "@/components/ui/label";
@@ -40,6 +43,7 @@ export default function AdminOrdersPage() {
   const businessHref = useBusinessHref();
   const compact=useCompactLayout();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [branchId,setBranchId]=useState("");const [date,setDate]=useState("");
   const [status,setStatus]=useState<OrderFilters["status"]>("ALL");
@@ -49,7 +53,7 @@ export default function AdminOrdersPage() {
   const rows = data?.rows ?? null;
 
   async function updateStatus(id: string, status: OrderStatus) {
-    setError(null);
+    setError(null);setNotice(null);
     if (status === "COMPLETED") {
       router.push(businessHref(`/admin/orders/${id}?pickup=1`));
       return;
@@ -74,6 +78,13 @@ export default function AdminOrdersPage() {
           options={([r.status,r.status === "READY" ? "COMPLETED" : nextAdminStatus(r.status),...(r.status==="SUBMITTED"||r.status==="PREPARING"?["CANCELLED"]:[])].filter(Boolean) as OrderStatus[]).map(value=>({value,label:ORDER_STATUS_LABEL[value]}))}
         />
       );
+  async function orderDeleted(order:OrderWithLocation) {
+    setError(null);setNotice(`Order #${order.order_number} was deleted.`);
+    if(page>lastPage((data?.count??1)-1))setPage(page-1);else await refresh(true);
+  }
+  const deleteControl=(r:OrderWithLocation)=>canDeleteOrder(r,r.pickup_requests?.some(request=>request.return_status==="PENDING"))?(
+    <DeleteOrderDialog order={r} asAdmin onDone={()=>orderDeleted(r)} trigger={<Button variant="outline" size={compact?"default":"icon"} className="shrink-0 text-destructive" aria-label={`Delete order ${r.order_number}`}><Trash2 className="size-4"/>{compact&&"Delete"}</Button>}/>
+  ):null;
   const columns: Column<OrderWithLocation>[] = [
     {
       key: "num",
@@ -112,7 +123,7 @@ export default function AdminOrdersPage() {
       key: "advance",
       header: "",
       align: "right",
-      render:statusControl,
+      render:r=><div className="flex items-center justify-end gap-2">{statusControl(r)}{deleteControl(r)}</div>,
     },
   ];
 
@@ -123,6 +134,7 @@ export default function AdminOrdersPage() {
         subtitle="Incoming orders from branches — advance them through the fulfillment flow."
       />
       {(error || loadError || branches.error) && <Banner tone="danger">{error || loadError || branches.error}</Banner>}
+      {notice && <Banner tone="success">{notice}</Banner>}
       <FilterBar columns={3}>
         <div className="space-y-1.5"><Label htmlFor="orders-branch">Branch</Label><FormSelect id="orders-branch" value={branchId} onChange={value=>{setBranchId(value);setPage(0);}} options={[{value:"",label:"All branches"},...(branches.data??[]).filter(branch=>!branch.is_central).map(branch=>({value:branch.id,label:branch.name}))]}/></div>
         <div className="space-y-1.5"><Label htmlFor="orders-status">Status</Label><FormSelect<OrderFilters["status"]> id="orders-status" value={status} onChange={value=>{setStatus(value);setPage(0);}} options={STATUS_FILTERS}/></div>
@@ -133,7 +145,7 @@ export default function AdminOrdersPage() {
         <p className="text-xs text-muted-foreground">Submitted: {formatDate(row.created_at)} · Pickup: {row.pickup_date ? formatDate(row.pickup_date) : "—"}</p>
         <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted-foreground">Requested</dt><dd>{formatMoney(row.total_amount)}</dd></div><div><dt className="text-xs text-muted-foreground">Final</dt><dd>{formatMoney(row.final_total_amount)}</dd></div></dl>
         <div><p className="text-xs text-muted-foreground">Pickup Approval</p><PickupApprovalBadge requests={row.pickup_requests??[]}/></div>
-        <CardActions className="border-t pt-3">{statusControl(row)}<Button asChild variant="outline"><BusinessLink href={`/admin/orders/${row.id}`}>View Order</BusinessLink></Button></CardActions>
+        <CardActions className="border-t pt-3">{statusControl(row)}<Button asChild variant="outline"><BusinessLink href={`/admin/orders/${row.id}`}>View Order</BusinessLink></Button>{deleteControl(row)}</CardActions>
       </>}</RecordCards>:<DataTable
         data={rows}
         columns={columns}
