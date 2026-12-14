@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Catering from "@/app/branch/catering/page";
 import { db, queryResult } from "@tests/mocks/supabase";
 import { profile } from "@tests/mocks/fixtures";
+import { chooseDates } from "@tests/mocks/calendar";
 
 it("catering status filter reaches the server query",async()=>{
   db.auth.getUser.mockResolvedValue({data:{user:{id:profile.id}},error:null});
@@ -14,8 +15,7 @@ it("start and end dates filter whole Toronto days",async()=>{
   db.auth.getUser.mockResolvedValue({data:{user:{id:profile.id}},error:null});
   const query=queryResult([],null,0);db.from.mockImplementation(table=>table==="profiles"?queryResult(profile):query);
   render(<Catering/>);await screen.findByText("No matching catering events");
-  fireEvent.change(screen.getByLabelText("Start Date"),{target:{value:"2026-11-01"}});
-  fireEvent.change(screen.getByLabelText("End Date"),{target:{value:"2026-11-01"}});
+  chooseDates("2026-11-01");
   await waitFor(()=>expect(query.gte).toHaveBeenCalledWith("event_datetime","2026-11-01T04:00:00.000Z"));
   expect(query.lt).toHaveBeenCalledWith("event_datetime","2026-11-02T05:00:00.000Z");
 });

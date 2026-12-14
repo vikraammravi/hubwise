@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Banner } from "@/components/shared/Banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ALL_DATES, completeRange, DateRangeFilter, rangeProblem, type DateRange } from "@/components/shared/DateRangeFilter";
+import { ALL_DATES, DateRangeFilter, type DateRange } from "@/components/shared/DateRangeFilter";
 import { RecordPaymentDialog } from "@/features/catering/components/RecordPaymentDialog";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { Label } from "@/components/ui/label";
@@ -41,8 +41,7 @@ export function CateringScreen({central=false}:{central?:boolean}) {
   const [statusChosen,setStatusChosen]=useState(false);
   const [fulfillment, setFulfillment] = useState<CateringFulfillment | "ALL">("ALL");
   const [when,setWhen]=useState<DateRange>(ALL_DATES);
-  const {start:startDate,end:endDate}=completeRange(when);
-  const dateProblem=rangeProblem(when);
+  const {start:startDate,end:endDate}=when;
   const [autoSelectedDate,setAutoSelectedDate]=useState(false);
   const [savedMessage,setSavedMessage]=useState<string|null>(null);
 
@@ -80,8 +79,6 @@ export function CateringScreen({central=false}:{central?:boolean}) {
       <DateRangeFilter id="catering-date" value={when} onChange={changeDates}/>
       <Button variant="outline" onClick={()=>{setSearch("");setStatus("CONFIRMED");setStatusChosen(false);setFulfillment("ALL");setWhen(ALL_DATES);setAutoSelectedDate(false);setSavedMessage(null);setPage(0);}}>Clear filters</Button>
     </FilterBar>
-    {/* Below laptop width the filters close, so the reason for an unexpected list is repeated here. */}
-    {dateProblem&&<p className="text-sm text-[#DC2626] lg:hidden">{dateProblem}</p>}
     <CateringTable events={data?.rows??null} loading={loading||userLoading||centralLocation.loading} onEdit={setEditing} onPayment={setPaying} onDelete={handleDelete} />
     <Pagination page={data?.page??page} pageSize={PAGE_SIZE} count={data?.count??0} busy={loading} onChange={setPage}/>
     {paying && <RecordPaymentDialog key={paying.id} event={paying} onOpenChange={(open) => !open && setPaying(null)} onSaved={handlePaid} />}

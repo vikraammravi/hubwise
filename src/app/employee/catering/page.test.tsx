@@ -33,6 +33,6 @@ it("a saved employee booking becomes visible even when the page was filtered to 
   await userEvent.type(dialog.getByLabelText(/Guest Count/),"20");await userEvent.type(dialog.getByLabelText(/Total \(CA/),"100");
   await userEvent.click(dialog.getByRole("button",{name:"Create Event"}));
   await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(screen.getByLabelText("Status")).toHaveValue("INQUIRY");expect(screen.getByLabelText("Start Date")).toHaveValue("2020-11-01");expect(screen.getByLabelText("End Date")).toHaveValue("2020-11-01");
+  expect(screen.getByLabelText("Status")).toHaveValue("INQUIRY");expect(screen.getByLabelText("Start Date")).toHaveTextContent("Nov 1, 2020");expect(screen.getByLabelText("End Date")).toHaveTextContent("Nov 1, 2020");
   expect(await screen.findByText(cateringEvent.customer_name)).toBeVisible();expect(screen.getByText(/Booking saved. Showing Inquiry/)).toBeVisible();
 });

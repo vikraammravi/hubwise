@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CateringScreen } from "@/features/catering/components/CateringScreen";
 import { savedDeliveryBooking } from "@tests/mocks/catering-screen";
 import { cateringEvent } from "@tests/mocks/fixtures";
+import { chooseDates, clickDay } from "@tests/mocks/calendar";
 
 const mock = vi.hoisted(() => ({ fetch: vi.fn(), complete: vi.fn(), user: vi.fn(), due: vi.fn(), pay: vi.fn() }));
 vi.mock("@/features/catering/data", () => ({
@@ -26,13 +27,9 @@ beforeEach(() => {
   mock.fetch.mockResolvedValue({ rows: [], count: 0, page: 0 });
   mock.due.mockResolvedValue(0);
 });
-function chooseDates(start: string, end = start) {
-  fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: start } });
-  fireEvent.change(screen.getByLabelText("End Date"), { target: { value: end } });
-}
 function expectDates(start: string, end = start) {
-  expect(screen.getByLabelText("Start Date")).toHaveValue(start);
-  expect(screen.getByLabelText("End Date")).toHaveValue(end);
+  expect(screen.getByLabelText("Start Date")).toHaveTextContent(start || "Any date");
+  expect(screen.getByLabelText("End Date")).toHaveTextContent(end || "Any date");
 }
 
 it.each(["BRANCH_MANAGER", "BRANCH_EMPLOYEE"])("clears the automatically selected date when %s chooses All statuses", async role => {
@@ -40,7 +37,7 @@ it.each(["BRANCH_MANAGER", "BRANCH_EMPLOYEE"])("clears the automatically selecte
   render(<CateringScreen />);
   await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
   await userEvent.click(screen.getByRole("button", { name: "Save test delivery" }));
-  expectDates("2030-06-15");
+  expectDates("Jun 15, 2030");
   await userEvent.selectOptions(screen.getByLabelText("Status"), "ALL");
   expectDates("");
   await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ALL", startDate: "", endDate: "", locationId: "test-branch" }), expect.any(AbortSignal)));
@@ -53,7 +50,7 @@ it("retains a date deliberately chosen by the user when selecting All statuses",
   await userEvent.click(screen.getByRole("button", { name: "Save test delivery" }));
   chooseDates("2029-05-03");
   await userEvent.selectOptions(screen.getByLabelText("Status"), "ALL");
-  expectDates("2029-05-03");
+  expectDates("May 3, 2029");
   await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ALL", startDate: "2029-05-03", endDate: "2029-05-03" }), expect.any(AbortSignal)));
 });
 
@@ -64,7 +61,7 @@ it.each(["PICKUP", "DELIVERY"])("applies the %s method without changing the chos
   chooseDates("2029-05-03");
   await userEvent.selectOptions(screen.getByLabelText("Pickup / Delivery"), method);
   expect(screen.getByLabelText("Status")).toHaveValue("ALL");
-  expectDates("2029-05-03");
+  expectDates("May 3, 2029");
   await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ALL", fulfillment: method, startDate: "2029-05-03", page: 0 }), expect.any(AbortSignal)));
 });
 
@@ -91,41 +88,23 @@ it("shows every booking between the two dates, and accepts only one of them", as
   render(<CateringScreen />);
   await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
   expect(screen.queryByLabelText("Event Date")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: "2029-01-05" } });
-  expect(screen.getByLabelText("Status")).toHaveValue("ALL");
+  await userEvent.click(screen.getByLabelText("Start Date"));
+  clickDay("2029-01-05");
   await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ALL", startDate: "2029-01-05", endDate: "" }), expect.any(AbortSignal)));
-  fireEvent.change(screen.getByLabelText("End Date"), { target: { value: "2029-02-20" } });
+  clickDay("2029-02-20");
+  expect(screen.getByLabelText("Status")).toHaveValue("ALL");
   await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ startDate: "2029-01-05", endDate: "2029-02-20" }), expect.any(AbortSignal)));
-  fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: "" } });
-  await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ startDate: "", endDate: "2029-02-20" }), expect.any(AbortSignal)));
 });
 
-it("says when the end date is before the start date", async () => {
+it("keeps a Confirmed status the user picked when the dates are cleared and chosen again", async () => {
   render(<CateringScreen />);
   await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
-  chooseDates("2029-05-03", "2029-05-01");
-  expect(screen.getByLabelText("End Date")).toBeInvalid();
-  expect(screen.getByLabelText("End Date")).toHaveAccessibleDescription("End Date is before Start Date.");
   chooseDates("2029-05-03");
-  expect(screen.queryByText("End Date is before Start Date.")).not.toBeInTheDocument();
-});
-
-it.each(["0202-05-03", "20266-05-03"])("does not filter by the incomplete or impossible year in %s", async date => {
-  render(<CateringScreen />);
-  await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
-  fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: date } });
-  expect(screen.getByLabelText("Start Date")).toHaveAccessibleDescription("Enter the full year, such as 2026.");
-  await waitFor(() => expect(mock.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ALL", startDate: "" }), expect.any(AbortSignal)));
-});
-
-it("keeps a Confirmed status the user picked when the only date is retyped", async () => {
-  render(<CateringScreen />);
-  await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
-  const start = screen.getByLabelText("Start Date");
-  fireEvent.change(start, { target: { value: "2029-05-03" } });
   await userEvent.selectOptions(screen.getByLabelText("Status"), "CONFIRMED");
-  fireEvent.change(start, { target: { value: "" } });
-  fireEvent.change(start, { target: { value: "2029-05-04" } });
+  await userEvent.click(screen.getByLabelText("Start Date"));
+  await userEvent.click(screen.getByRole("button", { name: "Clear dates" }));
+  clickDay("2029-05-04");
+  clickDay("2029-05-04");
   expect(screen.getByLabelText("Status")).toHaveValue("CONFIRMED");
 });
 

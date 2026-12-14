@@ -20,3 +20,25 @@ export function businessDayStart(date:string,followingDay=false):string {
   }
   return new Date(timestamp).toISOString();
 }
+
+const dateText=(date:Date)=>date.toISOString().slice(0,10);
+/** The calendar date (YYYY-MM-DD) that many days later, or earlier when negative. */
+export function addDays(date:string,days:number):string {
+  const [year,month,day]=date.split("-").map(Number);
+  return dateText(new Date(Date.UTC(year,month-1,day+days)));
+}
+/** The same day in another month, or that month's last day when it is shorter. */
+export function addMonths(date:string,months:number):string {
+  const [year,month,day]=date.split("-").map(Number);
+  const lastDay=new Date(Date.UTC(year,month+months,0)).getUTCDate();
+  return dateText(new Date(Date.UTC(year,month-1+months,Math.min(day,lastDay))));
+}
+/** The weeks of the date's month, Sunday to Saturday. Days of other months are null. */
+export function monthWeeks(date:string):(string|null)[][] {
+  const first=`${date.slice(0,7)}-01`;
+  const start=addDays(first,-new Date(`${first}T00:00:00Z`).getUTCDay());
+  const next=addMonths(first,1);
+  const weeks:(string|null)[][]=[];
+  for(let week=start;week<next;week=addDays(week,7))weeks.push(Array.from({length:7},(_,index)=>{const day=addDays(week,index);return day>=first&&day<next?day:null;}));
+  return weeks;
+}
