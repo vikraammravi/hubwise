@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode, useState } from "react";
-import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "@/components/shared/FormDialog";
@@ -102,13 +101,7 @@ export function CateringEventDialog({
 
   return (
     <FormDialog
-      trigger={
-        trigger ?? (
-          <Button size="lg">
-            <Plus className="size-4" /> Add Event
-          </Button>
-        )
-      }
+      trigger={trigger}
       title={mode === "edit" ? "Edit Catering Event" : "New Catering Event"}
       description={
         mode === "edit"

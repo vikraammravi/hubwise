@@ -80,3 +80,9 @@ it("does not save over a payment recorded while the event was open",async()=>{
   expect(await screen.findByText(/This booking changed while you were editing/)).toBeVisible();
   expect(onSaved).not.toHaveBeenCalled();
 });
+
+it("adds no Add Event button to the page while a booking is edited",()=>{
+  render(<CateringEventDialog event={event} locationId="branch" open onOpenChange={vi.fn()}/>);
+  expect(screen.getByRole("dialog",{name:"Edit Catering Event"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Add Event",hidden:true})).not.toBeInTheDocument();
+});
