@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Banner } from "@/components/shared/Banner";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { supabase } from "@/lib/supabase/client";
+import { reviewPickup } from "@/features/orders/review";
 import type { PickupRequest } from "@/lib/supabase/types";
 import { DataTable } from "@/components/shared/DataTable";
 
@@ -27,19 +28,14 @@ export function PickupApprovalPanel({ request, canReview, products, stock, onRev
   const [error, setError] = useState<string | null>(null);
   const pending = request.status === "PENDING";
   const returnPending = request.return_status === "PENDING";
-  const reductions = request.pickup_request_lines.filter((line) => line.pickup_quantity < line.prepared_quantity);
   // Extras above the record: already missing when collected, or more than central stock shows now.
   const aboveRecord = request.pickup_request_lines.map((line) => ({ line, units: request.already_collected ? line.allocation_shortfall ?? 0 : stock ? line.pickup_quantity - line.prepared_quantity - (stock[line.order_line_id] ?? 0) : 0 })).filter(({ units }) => units > 0);
-  const returns = Object.fromEntries(reductions.map((line) => [line.order_line_id, true]));
 
   async function review(approve: boolean) {
     setBusy(true);
     setError(null);
     try {
-      const { error } = await supabase.rpc("review_pickup", {
-        p_request_id: request.id, p_approve: approve, p_note: note, p_returns: returns,
-      });
-      if (error) throw new Error(error.message);
+      await reviewPickup(request, approve, note);
       await onReviewed();
       setOpen(false);
     } catch (e) {

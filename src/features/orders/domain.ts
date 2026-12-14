@@ -26,12 +26,10 @@ export const ORDER_STATUS_FLOW: OrderStatus[] = [
 ];
 
 /**
- * The next status the admin should advance to.
- * Admin owns Submitted → Preparing → Ready; branch owns Ready → Completed.
+ * The next status the admin should advance to. Preparing is an optional stop on the way to Ready.
+ * Admin owns every step up to Ready; branch owns Ready → Completed.
  * Returns null once the order is Ready — waiting on branch pickup.
  */
 export function nextAdminStatus(current: OrderStatus): OrderStatus | null {
-  if (current === "SUBMITTED") return "PREPARING";
-  if (current === "PREPARING") return "READY";
-  return null;
+  return current === "SUBMITTED" || current === "PREPARING" ? "READY" : null;
 }

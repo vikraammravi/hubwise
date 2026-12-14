@@ -62,10 +62,10 @@ export function NotificationList({ audience }: { audience: "admin" | "branch" })
 
         [...(deleteRequests ?? []), ...(submitted ?? [])].forEach((o: Order & { locations: { name: string } | null }) => {
           list.push({
-            title: o.delete_request_status === "PENDING" ? "Delete request" : o.stock_review_status === "PENDING" ? "Order above stock" : "New branch order",
-            body: o.delete_request_status === "PENDING" ? `${o.locations?.name ?? "Branch"} asked to delete #${o.order_number}` : `${o.locations?.name ?? "Branch"} submitted #${o.order_number}${o.stock_review_status === "PENDING" ? ". Review the quantities before preparing." : ""}`,
+            title: o.delete_request_status === "PENDING" ? "Delete request" : "New branch order",
+            body: o.delete_request_status === "PENDING" ? `${o.locations?.name ?? "Branch"} asked to delete #${o.order_number}` : `${o.locations?.name ?? "Branch"} submitted #${o.order_number}${o.stock_review_status === "PENDING" ? ". It is above central stock." : ""}`,
             time: timeAgo((o.delete_request_status === "PENDING" && o.delete_requested_at) || o.created_at),
-            tone: o.delete_request_status === "PENDING" || o.stock_review_status === "PENDING" ? "warn" : "info",
+            tone: o.delete_request_status === "PENDING" ? "warn" : "info",
           });
         });
         (lowItems ?? []).filter((i: CatalogItem) => i.available_stock <= 0 || i.available_stock < (i.low_stock_threshold ?? 20)).forEach((i: CatalogItem) => {

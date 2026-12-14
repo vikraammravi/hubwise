@@ -52,7 +52,7 @@ it("counts open orders on every date when nothing is waiting for review", async 
   db.rpc.mockReturnValue(queryResult({ ...summary, pendingOrders: 0 }));
   db.from.mockImplementation((table: string) => {
     const query = queryResult(null, null, table === "orders" ? 4 : 0);
-    query.or.mockReturnValue(queryResult(null, null, 0)); // Review counts are the ones with an or() filter.
+    query.eq.mockReturnValue(queryResult(null, null, 0)); // Delete requests are the order count with an eq() filter.
     return query;
   });
   render(<AdminDashboard />);

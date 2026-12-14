@@ -43,13 +43,13 @@ it("table supports typing quantities and retains selections when filtered",async
   expect(screen.getByText("Paper Bag")).toBeVisible();expect(screen.queryByText(item.name)).not.toBeInTheDocument();
 });
 
-it("allows more than central stock and says the kitchen will review it",async()=>{
+it("allows more than central stock and says the branch may receive less",async()=>{
   db.from.mockReturnValue(queryResult([item]));render(<BranchOrder/>);
   const input=await screen.findByLabelText(`Order quantity for ${item.name}`);
   await userEvent.type(input,"25");expect(input).toHaveValue(25);
   expect(input).toHaveAccessibleDescription("5 above central stock");
   await userEvent.click(screen.getByRole("button",{name:"Place Order"}));
-  expect(within(screen.getByRole("dialog")).getByText("The central kitchen will review this order first.")).toBeVisible();
+  expect(within(screen.getByRole("dialog")).getByText("This is more than central stock shows, so you may receive less.")).toBeVisible();
   expect(within(screen.getByRole("dialog")).getByText(`${item.name}: 25 ordered, 20 in central stock`)).toBeVisible();
   await userEvent.click(screen.getByRole("button",{name:"Edit Order"}));
   await userEvent.clear(input);await userEvent.type(input,"9999999");expect(input).toHaveValue(100000);

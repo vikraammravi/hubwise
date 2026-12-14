@@ -58,7 +58,6 @@ begin
   perform pg_temp.refused(format('select public.review_order_stock(%L,%L,%L,%L)',big,'[]','',o.updated_at),'Only an active admin%');
 
   perform pg_temp.act_as(admin);
-  perform pg_temp.refused(format('update public.orders set status=%L where id=%L','PREPARING',big),'%above central stock%');
   select id into la from public.order_lines where order_id=big and item_id=a;
   select id into lb from public.order_lines where order_id=big and item_id=b;
   perform pg_temp.refused(format('select public.review_order_stock(%L,%L,%L,%L)',big,jsonb_build_array(jsonb_build_object('line_id',la,'quantity',11),jsonb_build_object('line_id',lb,'quantity',5)),'',o.updated_at),'%cannot exceed the order%');
@@ -77,9 +76,8 @@ begin
   update public.orders set status='READY' where id=big;
   if (select available_stock from public.catalog_items where id=a)<>0 or (select available_stock from public.catalog_items where id=b)<>45 then raise exception 'Ready did not deduct the reviewed quantities'; end if;
 
-  -- The other order's stock is gone by now: Ready refuses, and a review while Preparing settles it.
+  -- The other order's stock is gone by now: a review while Preparing still corrects it.
   update public.orders set status='PREPARING' where id=normal;
-  perform pg_temp.refused(format('update public.orders set status=%L where id=%L','READY',normal),'Insufficient stock%');
   select updated_at into stamp from public.orders where id=normal;
   perform public.review_order_stock(normal,(select jsonb_agg(jsonb_build_object('line_id',id,'quantity',quantity,'stock',0)) from public.order_lines where order_id=normal),'',stamp);
   update public.orders set status='READY' where id=normal;

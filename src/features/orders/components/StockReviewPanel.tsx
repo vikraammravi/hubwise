@@ -12,8 +12,8 @@ import { updateOrderStatus } from "@/features/orders/admin-data";
 import type { Order } from "@/lib/supabase/types";
 
 /**
- * An order above central stock. The kitchen says how much it can supply (which also corrects the stock);
- * the branch sees that the order is waiting, then the answer.
+ * An order above central stock. Nothing waits for an answer: the kitchen can mark it Ready as it is, or say how much
+ * it will send instead. The branch is told it may receive less, then the kitchen's answer if there is one.
  */
 export function StockReviewPanel({ order, lines, canReview, onReviewed }: {
   order: Order; lines: ReviewLine[]; canReview: boolean; onReviewed: () => Promise<void>;
@@ -22,10 +22,11 @@ export function StockReviewPanel({ order, lines, canReview, onReviewed }: {
   const pending = order.stock_review_status === "PENDING";
   const above = linesAboveStock(lines);
   if (canReview) {
-    if (!open || (!pending && !above.length)) return null;
+    if (!open || !above.length) return null;
     return <Banner tone="warn">
-      <p className="font-medium">{above.length ? "This order is above central stock." : "Central stock now covers this order."}</p>
+      <p className="font-medium">This order is above central stock.</p>
       {above.map((line) => <p key={line.id}>{line.catalog_items?.name ?? "Item"}: {line.fulfilled_quantity} ordered, {centralStock(line)} in stock</p>)}
+      <p>If you have the items, mark it Ready as usual and central stock goes to 0. To send less, change the quantities first.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <StockReviewDialog key={order.updated_at} order={order} lines={lines} above={above} onReviewed={onReviewed} />
         <ConfirmDialog trigger={<Button variant="outline" className="min-h-11 text-destructive">Reject Order</Button>} title={`Reject order #${order.order_number}?`} cancelLabel="Keep Order" confirmLabel="Reject Order"
@@ -34,13 +35,13 @@ export function StockReviewPanel({ order, lines, canReview, onReviewed }: {
     </Banner>;
   }
   if (pending && open) return <Banner tone="warn">
-    <p className="font-medium">Waiting for the central kitchen to review this order.</p>
-    <p>You ordered more than central stock shows. The kitchen will confirm how much it can supply before preparing it.</p>
+    <p className="font-medium">You ordered more than central stock shows.</p>
+    <p>The central kitchen may send less than you ordered.</p>
   </Banner>;
   if (order.stock_review_status !== "APPROVED" || order.status === "COMPLETED" || order.status === "CANCELLED") return null;
   const reduced = lines.filter((line) => line.fulfilled_quantity < line.quantity);
   return <Banner tone={reduced.length ? "warn" : "success"}>
-    <p className="font-medium">{reduced.length ? "The central kitchen can supply part of this order." : "The central kitchen approved your full order."}</p>
+    <p className="font-medium">{reduced.length ? "The central kitchen can supply part of this order." : "The central kitchen confirmed your full order."}</p>
     {reduced.map((line) => <p key={line.id}>{line.catalog_items?.name ?? "Item"}: {line.fulfilled_quantity} of {line.quantity}</p>)}
     {order.stock_review_note && <p>Note: {order.stock_review_note}</p>}
   </Banner>;
@@ -68,7 +69,7 @@ function StockReviewDialog({ order, lines, above, onReviewed }: { order: Order; 
     }
     await onReviewed();
   }
-  return <FormDialog size="lg" trigger={<Button className="min-h-11">Review Order</Button>} title={`Review order #${order.order_number}`} submitLabel="Save Review"
+  return <FormDialog size="lg" trigger={<Button className="min-h-11">Change Quantities</Button>} title={`Change quantities for order #${order.order_number}`} submitLabel="Save Quantities"
     description="Enter how much you can supply. Central stock is updated to match, so you don’t need to change it separately." onSubmit={save}>
     {above.map((line) => <div key={line.id} className="space-y-2 rounded-xl border p-3">
       <div><p className="font-medium">{line.catalog_items?.name ?? "Item"}</p><p className="text-xs text-muted-foreground">Ordered {line.quantity} {line.catalog_items?.unit_type} · Central stock {centralStock(line)}</p></div>

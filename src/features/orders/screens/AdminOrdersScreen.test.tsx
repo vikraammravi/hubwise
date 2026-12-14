@@ -67,27 +67,71 @@ it("filters by the statuses branches see, plus orders waiting for the kitchen",a
   render(<AdminOrders/>);
   await userEvent.selectOptions(await screen.findByLabelText("Status"),"READY");
   await waitFor(()=>expect(query.eq).toHaveBeenCalledWith("status","READY"));
-  await userEvent.selectOptions(screen.getByLabelText("Status"),"Needs review");
-  await waitFor(()=>expect(query.or).toHaveBeenCalledWith(expect.stringContaining("stock_review_status.eq.PENDING")));
+  await userEvent.selectOptions(screen.getByLabelText("Status"),"Needs approval");
+  await waitFor(()=>expect(query.or).toHaveBeenCalledWith("delete_request_status.eq.PENDING,pickup_approval_status.eq.PENDING"));
 });
 
-it.each([
-  [{stock_review_status:"PENDING"},"Needs review"],[{delete_request_status:"PENDING"},"Delete requested"],
-])("sends an order with an open question to its review instead of a status change",async(review,label)=>{
-  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"PREPARING",...review,locations:{name:branch.name},pickup_requests:[]}],null,1));
+it("sends an order with a delete request to its review instead of a status change",async()=>{
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"PREPARING",delete_request_status:"PENDING",locations:{name:branch.name},pickup_requests:[]}],null,1));
   render(<AdminOrders/>);
-  expect(await screen.findByText(label,{ignore:"option"})).toBeVisible();
+  expect(await screen.findByText("Delete requested")).toBeVisible();
   expect(screen.getByRole("link",{name:"Review"})).toHaveAttribute("href",`/admin/orders/${order.id}`);
   expect(screen.queryByLabelText(`Status for order ${order.order_number}`)).not.toBeInTheDocument();
 });
 
-it("explains how to continue when central stock is too low for Ready",async()=>{
-  const query=queryResult([{...order,status:"PREPARING",locations:{name:branch.name},pickup_requests:[]}],null,1);
-  query.update.mockReturnValue(queryResult(null,{message:"Insufficient stock for item 123: 0 available, 5 fulfilled."}));
+it.each([390,1280])("marks an order above stock Ready with one tap at %spx",async width=>{
+  mockViewport(width);router.push.mockClear();
+  const query=queryResult([{...order,status:"SUBMITTED",stock_review_status:"PENDING",locations:{name:branch.name},pickup_requests:[]}],null,1);
   db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
   render(<AdminOrders/>);
-  await userEvent.selectOptions(await screen.findByLabelText(`Status for order ${order.order_number}`),"READY");
-  expect(await screen.findByText(/choose Review Order/)).toBeVisible();
+  expect(await screen.findByText("Above stock")).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:`Mark order ${order.order_number} Ready`}));
+  expect(query.update).toHaveBeenCalledWith({status:"READY"});
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+const changedPickup={id:"request",status:"PENDING",return_status:null,requested_at:"2026-12-13",reason:"Busy weekend",pickup_request_lines:[
+  {order_line_id:"more",prepared_quantity:3,pickup_quantity:5,catalog_items:{name:"Dosa Batter"}},
+  {order_line_id:"less",prepared_quantity:4,pickup_quantity:1,catalog_items:{name:"Sambar"}},
+  {order_line_id:"same",prepared_quantity:2,pickup_quantity:2,catalog_items:{name:"Kurma"}},
+]};
+it.each([390,1280])("shows what changed at pickup and approves it with one tap at %spx",async width=>{
+  mockViewport(width);router.push.mockClear();
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"READY",pickup_approval_status:"PENDING",locations:{name:branch.name},pickup_requests:[changedPickup]}],null,1));
+  db.rpc.mockReturnValue(queryResult("APPROVED"));
+  render(<AdminOrders/>);
+  expect(await screen.findByText("Dosa Batter: 3 → 5")).toBeVisible();
+  expect(screen.getByText("Sambar: 4 → 1")).toBeVisible();
+  expect(screen.queryByText(/Kurma/)).not.toBeInTheDocument();
+  expect(screen.getByText("Note: Busy weekend")).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:`Approve pickup for order ${order.order_number}`}));
+  expect(db.rpc).toHaveBeenCalledWith("review_pickup",{p_request_id:"request",p_approve:true,p_note:"",p_returns:{less:true}});
+  expect(await screen.findByText(`Pickup for order #${order.order_number} was approved.`)).toBeVisible();
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+it("does not open the order when it is tapped again while saving",async()=>{
+  mockViewport(1280);router.push.mockClear();
+  const query=queryResult([{...order,status:"SUBMITTED",locations:{name:branch.name},pickup_requests:[]}],null,1);
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):query);
+  query.update.mockReturnValue({eq:()=>new Promise(()=>{})});
+  render(<AdminOrders/>);
+  const ready=await screen.findByRole("button",{name:`Mark order ${order.order_number} Ready`});
+  await userEvent.click(ready);
+  expect(ready).toBeDisabled();
+  // Browsers send a click on a disabled, click-through button to what is behind it.
+  fireEvent.click(ready.parentElement!);
+  expect(router.push).not.toHaveBeenCalled();
+  expect(query.update).toHaveBeenCalledTimes(1);
+});
+
+it("says why when a pickup cannot be approved",async()=>{
+  db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):queryResult([{...order,status:"READY",pickup_approval_status:"PENDING",locations:{name:branch.name},pickup_requests:[changedPickup]}],null,1));
+  db.rpc.mockReturnValue(queryResult(null,{message:"Request is no longer pending."}));
+  render(<AdminOrders/>);
+  await userEvent.click(await screen.findByRole("button",{name:`Approve pickup for order ${order.order_number}`}));
+  expect(await screen.findByText("Request is no longer pending.")).toBeVisible();
+  expect(screen.queryByText(/was approved/)).not.toBeInTheDocument();
 });
 
 it("shows an empty pickup date for a ready order and keeps its status selector",async()=>{

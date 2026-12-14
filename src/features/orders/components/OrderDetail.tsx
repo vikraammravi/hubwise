@@ -147,10 +147,8 @@ export function OrderDetail({
     }
   }
 
-  async function advanceAdmin() {
+  async function advanceAdmin(next: OrderStatus) {
     if (!order) return;
-    const next = nextAdminStatus(order.status);
-    if (!next) return;
     try {
       await updateOrderStatus(order.id, next);
       load();
@@ -203,14 +201,13 @@ export function OrderDetail({
 
   const requested = Number(order.total_amount);
   const final = Number(order.final_total_amount);
-  const stockReviewPending = order.stock_review_status === "PENDING";
   const deletePending = order.delete_request_status === "PENDING";
-  const adminAdvanceTarget = canEdit && !stockReviewPending && !deletePending ? nextAdminStatus(order.status) : null;
+  const adminAdvanceTarget = canEdit && !deletePending ? nextAdminStatus(order.status) : null;
   const returnPending = requests.some((request) => request.return_status === "PENDING");
   const canPickup = order.status === "READY" && !returnPending && !deletePending;
   const pickupPending = order.pickup_approval_status === "PENDING";
   const canPickupEdit = canPickup && !pickupPending;
-  const canPrepare = canEdit && !stockReviewPending && !deletePending && (order.status === "SUBMITTED" || order.status === "PREPARING");
+  const canPrepare = canEdit && !deletePending && (order.status === "SUBMITTED" || order.status === "PREPARING");
   const pickupQuantities = Object.fromEntries(lines.map((line) => [line.id, edits[line.id]?.fulfilled ?? line.fulfilled_quantity]));
   const pickupChanged = pickupHasChanges(lines, pickupQuantities);
   const pickupValid = pickupQuantitiesValid(lines, pickupQuantities);
@@ -445,9 +442,12 @@ export function OrderDetail({
             <OrderTimeline status={order.status} updatedAt={order.updated_at} />
 
             {adminAdvanceTarget && (
-              <Button className="w-full mt-4" onClick={advanceAdmin} disabled={saving || dirty}>
+              <Button className="w-full mt-4" onClick={() => advanceAdmin(adminAdvanceTarget)} disabled={saving || dirty}>
                 Mark as {ORDER_STATUS_LABEL[adminAdvanceTarget]}
               </Button>
+            )}
+            {adminAdvanceTarget && order.status === "SUBMITTED" && (
+              <Button variant="outline" className="w-full mt-2" onClick={() => advanceAdmin("PREPARING")} disabled={saving || dirty}>Mark as Preparing</Button>
             )}
             {adminAdvanceTarget && dirty && (
               <p className="mt-2 text-xs text-muted-foreground">Save fulfillment quantities before changing the order status.</p>

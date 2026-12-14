@@ -6,7 +6,7 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { DeleteOrderDialog } from "@/features/orders/components/DeleteOrderDialog";
-import { canDeleteOrder } from "@/features/orders/review";
+import { canDeleteOrder, reviewPickup } from "@/features/orders/review";
 import { OrderStatusBadges } from "@/features/orders/components/OrderReviewBadges";
 import { PickupApprovalBadge } from "@/features/orders/components/PickupApprovalBadge";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -20,7 +20,7 @@ import type { OrderStatus } from "@/lib/supabase/types";
 import { fetchOrders, updateOrderStatus, type OrderFilters } from "@/features/orders/admin-data";
 import { fetchLocations } from "@/features/locations/data";
 import { lastPage, PAGE_SIZE } from "@/lib/pagination";
-import { type OrderWithLocation } from "@/features/orders/admin-data";
+import { type OrderPickupRequest, type OrderWithLocation } from "@/features/orders/admin-data";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -34,9 +34,17 @@ import { BusinessLink, useBusinessHref } from "@/features/workspaces/BusinessLin
 
 const STATUS_FILTERS: { value: OrderFilters["status"]; label: string }[] = [
   { value: "ALL", label: "All statuses" },
-  { value: "NEEDS_REVIEW", label: "Needs review" },
+  { value: "NEEDS_REVIEW", label: "Needs approval" },
   ...Object.entries(ORDER_STATUS_LABEL).map(([value, label]) => ({ value: value as OrderStatus, label })),
 ];
+
+const STATUS_CHOICES: Record<OrderStatus, OrderStatus[]> = {
+  SUBMITTED: ["SUBMITTED", "PREPARING", "READY", "CANCELLED"],
+  PREPARING: ["PREPARING", "READY", "CANCELLED"],
+  READY: ["READY", "COMPLETED"],
+  COMPLETED: ["COMPLETED"],
+  CANCELLED: ["CANCELLED"],
+};
 
 export default function AdminOrdersPage() {
   const router = useRouter();
@@ -44,6 +52,7 @@ export default function AdminOrdersPage() {
   const compact=useCompactLayout();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [branchId,setBranchId]=useState("");const [date,setDate]=useState("");
   const [status,setStatus]=useState<OrderFilters["status"]>("ALL");
@@ -58,26 +67,48 @@ export default function AdminOrdersPage() {
       router.push(businessHref(`/admin/orders/${id}?pickup=1`));
       return;
     }
+    setSavingId(id);
     try {
       await updateOrderStatus(id, status);
-      await refresh(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to update status");
-    }
+    } finally { await refresh(true); setSavingId(null); }
+  }
+  async function approvePickup(order: OrderWithLocation, request: OrderPickupRequest) {
+    setError(null);setNotice(null);setSavingId(order.id);
+    try {
+      await reviewPickup(request, true);
+      setNotice(`Pickup for order #${order.order_number} was approved.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to approve this pickup.");
+    } finally { await refresh(true); setSavingId(null); }
   }
 
-  const statusControl=(r:OrderWithLocation)=>r.status === "COMPLETED" ? null : r.stock_review_status === "PENDING" || r.delete_request_status === "PENDING" ? (
-        <Button asChild><BusinessLink onClick={event=>event.stopPropagation()} href={`/admin/orders/${r.id}`}>Review</BusinessLink></Button>
-      ) : (
+  const pendingPickup=(r:OrderWithLocation)=>r.pickup_requests?.find(request=>request.status==="PENDING");
+  const pickupApproval=(r:OrderWithLocation)=><>
+    <PickupApprovalBadge requests={r.pickup_requests ?? []} />
+    {pendingPickup(r)&&<div className="mt-1 max-w-64 space-y-1 text-xs break-words whitespace-normal lg:max-w-40">
+      {pendingPickup(r)?.pickup_request_lines.filter(line=>line.pickup_quantity!==line.prepared_quantity).map(line=><p key={line.order_line_id}>{line.catalog_items?.name??"Item"}: {line.prepared_quantity} → {line.pickup_quantity}</p>)}
+      {pendingPickup(r)?.reason&&<p className="text-muted-foreground">Note: {pendingPickup(r)?.reason}</p>}
+    </div>}
+  </>;
+  const statusControl=(r:OrderWithLocation)=>{
+    const pickup=pendingPickup(r),next=nextAdminStatus(r.status);
+    if(r.status==="COMPLETED")return null;
+    if(r.delete_request_status==="PENDING")return <Button asChild><BusinessLink onClick={event=>event.stopPropagation()} href={`/admin/orders/${r.id}`}>Review</BusinessLink></Button>;
+    if(pickup)return <Button disabled={savingId!==null} aria-label={`Approve pickup for order ${r.order_number}`} onClick={event=>{event.stopPropagation();void approvePickup(r,pickup);}}>Approve</Button>;
+    return <>
+        {next&&<Button disabled={savingId!==null} aria-label={`Mark order ${r.order_number} Ready`} onClick={event=>{event.stopPropagation();void updateStatus(r.id,next);}}>Mark Ready</Button>}
         <FormSelect<OrderStatus>
           aria-label={`Status for order ${r.order_number}`}
           value={r.status}
-          disabled={r.status === "CANCELLED" || r.pickup_approval_status === "PENDING" || r.pickup_requests?.some(request => request.return_status === "PENDING")}
+          disabled={savingId!==null || r.status === "CANCELLED" || r.pickup_approval_status === "PENDING" || r.pickup_requests?.some(request => request.return_status === "PENDING")}
           onClick={(e) => e.stopPropagation()}
           onChange={value=>updateStatus(r.id,value)}
-          options={([r.status,r.status === "READY" ? "COMPLETED" : nextAdminStatus(r.status),...(r.status==="SUBMITTED"||r.status==="PREPARING"?["CANCELLED"]:[])].filter(Boolean) as OrderStatus[]).map(value=>({value,label:ORDER_STATUS_LABEL[value]}))}
+          options={STATUS_CHOICES[r.status].map(value=>({value,label:ORDER_STATUS_LABEL[value]}))}
         />
-      );
+      </>;
+  };
   async function orderDeleted(order:OrderWithLocation) {
     setError(null);setNotice(`Order #${order.order_number} was deleted.`);
     if(page>lastPage((data?.count??1)-1))setPage(page-1);else await refresh(true);
@@ -118,12 +149,13 @@ export default function AdminOrdersPage() {
         <OrderStatusBadges order={r} />
       ),
     },
-    { key: "approval", header: "Pickup Approval", render: (r) => <PickupApprovalBadge requests={r.pickup_requests ?? []} /> },
+    { key: "approval", header: "Pickup Approval", render: pickupApproval },
     {
       key: "advance",
       header: "",
       align: "right",
-      render:r=><div className="flex items-center justify-end gap-2">{statusControl(r)}{deleteControl(r)}</div>,
+      // Disabled buttons let clicks through, so a double tap must not reach the row and open the order.
+      render:r=><div className="flex items-center justify-end gap-2" onClick={event=>event.stopPropagation()}>{statusControl(r)}{deleteControl(r)}</div>,
     },
   ];
 
@@ -144,7 +176,7 @@ export default function AdminOrdersPage() {
         <div className="flex items-start justify-between gap-2"><div><h3 className="font-medium">Order #{row.order_number}</h3><p className="text-sm break-words">{row.locations?.name??"—"}</p></div><OrderStatusBadges order={row}/></div>
         <p className="text-xs text-muted-foreground">Submitted: {formatDate(row.created_at)} · Pickup: {row.pickup_date ? formatDate(row.pickup_date) : "—"}</p>
         <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-muted-foreground">Requested</dt><dd>{formatMoney(row.total_amount)}</dd></div><div><dt className="text-xs text-muted-foreground">Final</dt><dd>{formatMoney(row.final_total_amount)}</dd></div></dl>
-        <div><p className="text-xs text-muted-foreground">Pickup Approval</p><PickupApprovalBadge requests={row.pickup_requests??[]}/></div>
+        <div><p className="text-xs text-muted-foreground">Pickup Approval</p>{pickupApproval(row)}</div>
         <CardActions className="border-t pt-3">{statusControl(row)}<Button asChild variant="outline"><BusinessLink href={`/admin/orders/${row.id}`}>View Order</BusinessLink></Button>{deleteControl(row)}</CardActions>
       </>}</RecordCards>:<DataTable
         // Tighter columns on laptops keep the status menu and Delete in view without scrolling sideways.

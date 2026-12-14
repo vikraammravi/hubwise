@@ -84,19 +84,14 @@ begin
     if not failed then raise exception 'Transition to % was allowed for order %', attempt, target; end if;
   end loop;
 
-  -- Skipping Preparing is rejected.
+  -- Preparing is optional: Submitted can go straight to Ready, deducting once.
   insert into public.orders (location_id, order_number) values (location, -2147483635) returning id into target;
   insert into public.order_lines (order_id, item_id, quantity, fulfilled_quantity, unit_price, is_taxable, line_total)
   values (target, product, 1, 1, 1, false, 1);
-  failed := false;
-  begin
-    update public.orders set status = 'READY' where id = target;
-  exception when raise_exception then failed := true;
-  end;
-  if not failed then raise exception 'Submitted order skipped Preparing'; end if;
+  update public.orders set status = 'READY' where id = target;
 
   select available_stock into stock from public.catalog_items where id = product;
-  if stock <> 93 then raise exception 'Rejected transitions changed stock (expected 93, got %)', stock; end if;
+  if stock <> 92 then raise exception 'Expected 92 after one direct Ready and no rejected transitions, got %', stock; end if;
   if not exists (select 1 from public.orders where id = ready_order and status::text = 'READY') then raise exception 'Ready order status changed'; end if;
   if not exists (select 1 from public.orders where id = completed_order and status::text = 'COMPLETED') then raise exception 'Completed order status changed'; end if;
   if not exists (select 1 from public.orders where id = cancelled_order and status::text = 'CANCELLED') then raise exception 'Cancelled order status changed'; end if;

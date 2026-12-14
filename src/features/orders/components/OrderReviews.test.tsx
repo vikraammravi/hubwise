@@ -20,8 +20,7 @@ beforeEach(() => { db.rpc.mockReturnValue(queryResult(null)); });
 it("lets the kitchen approve part of an order above stock, with the other items unchanged", async () => {
   show({ stock_review_status: "PENDING" }, true);
   expect(await screen.findByText(`${item.name}: 10 ordered, 4 in stock`)).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Mark as/ })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Review Order" }));
+  await userEvent.click(screen.getByRole("button", { name: "Change Quantities" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText(/1 other item is within stock/)).toBeVisible();
   const quantity = dialog.getByLabelText(`Approved quantity for ${item.name}`);
@@ -30,7 +29,7 @@ it("lets the kitchen approve part of an order above stock, with the other items 
   expect(quantity).toHaveValue(4);
   await userEvent.clear(quantity); await userEvent.type(quantity, "7");
   await userEvent.type(dialog.getByLabelText("Note for the branch"), "Rest tomorrow");
-  await userEvent.click(dialog.getByRole("button", { name: "Save Review" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Save Quantities" }));
   await waitFor(() => expect(db.rpc).toHaveBeenCalledWith("review_order_stock", {
     p_order_id: order.id, p_note: "Rest tomorrow", p_expected_updated_at: order.updated_at,
     p_lines: [{ line_id: line.id, quantity: 7, stock: 4 }, { line_id: "line-2", quantity: 2, stock: 9 }],
@@ -49,34 +48,38 @@ it("lets the kitchen reject an order it cannot supply", async () => {
 
 it("shows the new stock when it changed during the review", async () => {
   show({ stock_review_status: "PENDING" }, true);
-  await userEvent.click(await screen.findByRole("button", { name: "Review Order" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Change Quantities" }));
   const record = { ...order, status: "SUBMITTED", stock_review_status: "PENDING", locations: null, weekly_invoices: null };
   const changed = { ...line, catalog_items: { ...line.catalog_items, available_stock: 1 } };
   db.from.mockImplementation((table) => queryResult(table === "orders" ? record : table === "order_lines" ? [changed, within_stock] : []));
   db.rpc.mockReturnValue(queryResult(null, { message: "Central stock changed while you were reviewing. Check the new numbers and save again." }));
   const dialog = within(screen.getByRole("dialog"));
-  await userEvent.click(dialog.getByRole("button", { name: "Save Review" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Save Quantities" }));
   expect(await dialog.findByText(/Central stock changed while you were reviewing/)).toBeVisible();
   expect(dialog.getByRole("button", { name: "Stock only (1)" })).toBeVisible();
 });
 
-it("offers the same review when stock ran out after the order was accepted", async () => {
-  show({ status: "PREPARING" }, true);
+it.each([["SUBMITTED", "PENDING"], ["PREPARING", "PENDING"], ["PREPARING", null]] as const)("lets an order above stock be marked Ready without a review (%s, %s)", async (status, stock_review_status) => {
+  show({ status, stock_review_status }, true);
   expect(await screen.findByText("This order is above central stock.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Review Order" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Mark as Ready" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Change Quantities" })).toBeVisible();
+  expect(screen.queryAllByRole("button", { name: "Mark as Preparing" })).toHaveLength(status === "SUBMITTED" ? 1 : 0);
+  const orders = queryResult({ ...order, status: "READY", locations: null, weekly_invoices: null });
+  db.from.mockImplementation((table) => table === "orders" ? orders : queryResult([]));
+  await userEvent.click(screen.getByRole("button", { name: "Mark as Ready" }));
+  await waitFor(() => expect(orders.update).toHaveBeenCalledWith({ status: "READY" }));
 });
 
-it("does not ask for a review when the order fits central stock", async () => {
+it("does not warn when the order fits central stock", async () => {
   show({}, true, [within_stock]);
   expect(await screen.findByRole("button", { name: "Mark as Preparing" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Review Order" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Change Quantities" })).not.toBeInTheDocument();
 });
 
 it("tells the branch that the order is waiting, then what it will get", async () => {
   const { unmount } = show({ stock_review_status: "PENDING" }, false);
-  expect(await screen.findByText("Waiting for the central kitchen to review this order.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Review Order" })).not.toBeInTheDocument();
+  expect(await screen.findByText("You ordered more than central stock shows.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Change Quantities" })).not.toBeInTheDocument();
   unmount();
   show({ stock_review_status: "APPROVED", stock_review_note: "Rest tomorrow" }, false, [{ ...line, fulfilled_quantity: 7 }]);
   expect(await screen.findByText(`${item.name}: 7 of 10`)).toBeVisible();

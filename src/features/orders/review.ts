@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
-import type { Order } from "@/lib/supabase/types";
+import type { Order, PickupRequestLine } from "@/lib/supabase/types";
 
 /** Largest quantity of one item in an order; the database enforces the same limit. */
 export const MAX_ORDER_QUANTITY = 100000;
@@ -22,6 +22,14 @@ export async function reviewOrderStock(order: Pick<Order, "id" | "updated_at">, 
     p_lines: lines.map((line) => ({ line_id: line.id, quantity: approved[line.id] ?? line.fulfilled_quantity, stock: centralStock(line) })),
     p_note: note, p_expected_updated_at: order.updated_at,
   });
+  if (error) throw new Error(error.message);
+}
+
+type PickupChange = Pick<PickupRequestLine, "order_line_id" | "prepared_quantity" | "pickup_quantity">;
+/** Admin's answer to a changed pickup. Approving completes the order; reduced quantities go back into stock. */
+export async function reviewPickup(request: { id: string; pickup_request_lines: PickupChange[] }, approve: boolean, note = ""): Promise<void> {
+  const returns = Object.fromEntries(request.pickup_request_lines.filter((line) => line.pickup_quantity < line.prepared_quantity).map((line) => [line.order_line_id, true]));
+  const { error } = await supabase.rpc("review_pickup", { p_request_id: request.id, p_approve: approve, p_note: note, p_returns: returns });
   if (error) throw new Error(error.message);
 }
 

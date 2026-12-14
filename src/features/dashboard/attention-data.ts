@@ -27,8 +27,8 @@ export async function fetchAdminAttention(signal: AbortSignal): Promise<AdminAtt
     // Same as the orders page's "Open" filter: every date, not just today.
     count(supabase.from("orders").select("id", head).in("status", ["SUBMITTED", "PREPARING", "READY"]).abortSignal(signal)),
     count(supabase.from("pickup_requests").select("id", head).or("status.eq.PENDING,return_status.eq.PENDING").abortSignal(signal)),
-    // Orders above stock and requests to delete an order.
-    count(supabase.from("orders").select("id", head).or("stock_review_status.eq.PENDING,delete_request_status.eq.PENDING").abortSignal(signal)),
+    // Requests to delete an order. Orders above stock are only labelled; nothing waits for an answer.
+    count(supabase.from("orders").select("id", head).eq("delete_request_status", "PENDING").abortSignal(signal)),
     count(supabase.from("catering_events").select("id", head).in("status", ["INQUIRY", "CONFIRMED"])
       .gte("event_datetime", businessDayStart(today)).lt("event_datetime", businessDayStart(weekEnd)).abortSignal(signal)),
     count(supabase.from("weekly_invoices").select("id", head).or("sent_at.is.null,needs_sending.eq.true").abortSignal(signal)),

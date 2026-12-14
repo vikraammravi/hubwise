@@ -33,9 +33,8 @@ begin
   select available_stock into stock from public.catalog_items where id = product;
   if stock <> 7 then raise exception 'Ready must deduct fulfilled quantity exactly once'; end if;
   update public.orders set status = 'READY' where id = order_id;
-  update public.orders set status = 'COMPLETED' where id = order_id;
   select available_stock into stock from public.catalog_items where id = product;
-  if stock <> 7 then raise exception 'Repeated Ready or Completed deducted twice'; end if;
+  if stock <> 7 then raise exception 'Repeated Ready deducted twice'; end if;
   begin
     update public.orders set status = 'PREPARING' where id = order_id;
   exception when raise_exception then failed := true;
@@ -45,18 +44,13 @@ begin
   insert into public.order_lines (order_id, item_id, quantity, fulfilled_quantity, unit_price, is_taxable, line_total)
   values (second_order, product, 8, 8, 1, false, 8);
   update public.orders set status = 'PREPARING' where id = second_order;
-  failed := false;
-  begin
-    update public.orders set status = 'READY' where id = second_order;
-  exception when raise_exception then failed := true;
-  end;
-  if not failed then raise exception 'Insufficient stock was accepted'; end if;
+  update public.orders set status = 'READY' where id = second_order;
   select available_stock into stock from public.catalog_items where id = product;
-  if stock <> 7 then raise exception 'Failed Ready changed stock'; end if;
-  if not exists (select 1 from public.orders where id = second_order and status = 'PREPARING' and stock_deducted_at is null) then
-    raise exception 'Failed Ready changed the order status or deduction marker';
+  if stock <> 0 then raise exception 'Ready above the recorded stock must stop at zero, got %', stock; end if;
+  if not exists (select 1 from public.orders where id = second_order and status = 'READY' and stock_deducted_at is not null) then
+    raise exception 'Ready above the recorded stock was not saved';
   end if;
 end;
 $$;
 rollback;
-select 'Passed: Submitted, Preparing, fulfilled deduction on Ready, repeated Ready, completion, reset prevention, insufficient stock rollback, authenticated admin access.' as result;
+select 'Passed: Submitted, Preparing, fulfilled deduction on Ready, repeated Ready, reset prevention, stock stopping at zero, authenticated admin access.' as result;
