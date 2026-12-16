@@ -19,9 +19,9 @@ export function ReceiptList({ rows, loading, busy, onEdit, onDelete }: {
   const [openId, setOpenId] = useState<string | null>(null);
   const toggle = (row: PurchaseReceipt) => setOpenId((current) => current === row.id ? null : row.id);
   const columns: Column<PurchaseReceipt>[] = [
-    { key: "vendor", className: "w-[16%] whitespace-normal break-words", header: "Vendor", render: row => <span className="font-medium">{row.details.vendor || "Not entered"}</span> },
     { key: "number", className: "w-[14%] whitespace-normal break-words", header: "Invoice #", render: row => row.details.invoiceNumber || "N/A" },
     { key: "date", className: "w-[11%] whitespace-nowrap", header: "Invoice Date", render: row => row.details.date ? formatDate(row.details.date) : <span className="text-muted-foreground">No date</span> },
+    { key: "vendor", className: "w-[16%] whitespace-normal break-words", header: "Vendor", render: row => <span className="font-medium">{row.details.vendor || "Not entered"}</span> },
     { key: "uploaded", className: "w-[11%] whitespace-nowrap", header: "Uploaded", render: row => formatDate(row.created_at) },
     { key: "category", className: "w-[10%] whitespace-normal break-words", header: "Category", render: row => row.category },
     { key: "total", className: "w-[11%] whitespace-nowrap", header: "Total", render: row => receiptMoney(row.details.total, row.details.currency) },

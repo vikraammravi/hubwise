@@ -86,8 +86,7 @@ it("shows the invoice date and upload date in their own columns, and No date whe
  vi.mocked(fetch).mockResolvedValue(Response.json({ rows: [{ ...purchaseReceipt, id: "undated", created_at: "2026-12-16T03:30:00Z", details: { ...purchaseReceipt.details, date: "" } }, purchaseReceipt], count: 2 }));
  render(<ReceiptsPage />);
  expect(await screen.findByText("No date")).toBeVisible();
- expect(screen.getByRole("columnheader", { name: "Invoice Date" })).toBeVisible();
- expect(screen.getByRole("columnheader", { name: "Uploaded" })).toBeVisible();
+ expect(screen.getAllByRole("columnheader").map(head => head.textContent)).toEqual(["Invoice #", "Invoice Date", "Vendor", "Uploaded", "Category", "Total", "Status", "Actions"]);
  // Uploaded at 10:30 pm in Toronto, so it is still Dec 15 there. It appears once, in its own column.
  expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(1);
  // The other invoice was dated and uploaded on the same day.
