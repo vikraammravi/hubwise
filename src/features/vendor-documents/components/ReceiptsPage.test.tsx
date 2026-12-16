@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ReceiptsPage from "./ReceiptsPage";
 import { purchaseReceipt, receiptUploadFile } from "@tests/mocks/receipts";
+import { mockViewport } from "@tests/mocks/viewport";
 beforeEach(() => {
  vi.mocked(fetch).mockImplementation(async (url, options) => {
   if (options?.method === "PATCH") return Response.json({ receipt: { ...purchaseReceipt, status: "SAVED" } });
@@ -81,10 +82,22 @@ it("opens a read-only summary inside the list and closes it again", async () => 
  expect(screen.getByRole("region", { name: "Summary of Bombay Foods" })).toBeVisible();
 });
 
-it("shows No date, not the upload date, for a draft without an invoice date", async () => {
- vi.mocked(fetch).mockResolvedValue(Response.json({ rows: [{ ...purchaseReceipt, id: "undated", created_at: "2026-12-15T15:00:00Z", details: { ...purchaseReceipt.details, date: "" } }, purchaseReceipt], count: 2 }));
+it("shows the invoice date and upload date in their own columns, and No date when the invoice date is missing", async () => {
+ vi.mocked(fetch).mockResolvedValue(Response.json({ rows: [{ ...purchaseReceipt, id: "undated", created_at: "2026-12-16T03:30:00Z", details: { ...purchaseReceipt.details, date: "" } }, purchaseReceipt], count: 2 }));
  render(<ReceiptsPage />);
  expect(await screen.findByText("No date")).toBeVisible();
- expect(screen.queryByText("Dec 15, 2026")).not.toBeInTheDocument();
- expect(screen.getByText("Oct 30, 2026")).toBeVisible();
+ expect(screen.getByRole("columnheader", { name: "Invoice Date" })).toBeVisible();
+ expect(screen.getByRole("columnheader", { name: "Uploaded" })).toBeVisible();
+ // Uploaded at 10:30 pm in Toronto, so it is still Dec 15 there. It appears once, in its own column.
+ expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(1);
+ // The other invoice was dated and uploaded on the same day.
+ expect(screen.getAllByText("Oct 30, 2026")).toHaveLength(2);
+});
+
+it("uses cards instead of the wide table on laptops narrower than 1440px", async () => {
+ mockViewport(1280);
+ render(<ReceiptsPage />);
+ expect(await screen.findByText("Uploaded")).toBeVisible();
+ expect(screen.getByText("Invoice Date")).toBeVisible();
+ expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
 });
