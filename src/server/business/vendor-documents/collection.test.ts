@@ -4,7 +4,7 @@ import { queryResult } from "@tests/mocks/supabase";
 import { purchaseReceipt, receiptUploadFile } from "@tests/mocks/receipts";
 import { businessId, workspaceProfile } from "@tests/mocks/workspaces";
 import { receiptAccess } from "./access";
-import { POST } from "./collection";
+import { GET, POST } from "./collection";
 
 vi.mock("./access", async original => ({ ...await original<typeof import("./access")>(), receiptAccess: vi.fn() }));
 const storage = { upload: vi.fn() };
@@ -66,4 +66,19 @@ it("does not expose the stored path or upload again for an active duplicate", as
   expect(result.receipt).not.toHaveProperty("file_path");
   expect(storage.upload).not.toHaveBeenCalled();
   expect(database.rpc).not.toHaveBeenCalled();
+});
+
+it("lists drafts first, then the newest invoice date, then the newest upload", async () => {
+  const query = queryResult([purchaseReceipt], null, 1);
+  database.from.mockReturnValue(query);
+  const response = await GET(new Request("https://app.test/api/receipts?page=1"));
+  expect(response.status).toBe(200);
+  expect(query.order.mock.calls).toEqual([
+    ["status"],
+    ["details->>date", { ascending: false, nullsFirst: false }],
+    ["created_at", { ascending: false }],
+    ["id"],
+  ]);
+  expect(query.order.mock.invocationCallOrder.at(-1)).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+  expect(query.range).toHaveBeenCalledWith(25, 49);
 });

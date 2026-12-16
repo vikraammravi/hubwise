@@ -21,7 +21,7 @@ export function ReceiptList({ rows, loading, busy, onEdit, onDelete }: {
   const columns: Column<PurchaseReceipt>[] = [
     { key: "vendor", className: "w-[22%] whitespace-normal break-words", header: "Vendor", render: row => <span className="font-medium">{row.details.vendor || "Not entered"}</span> },
     { key: "number", className: "w-[17%] whitespace-normal break-words", header: "Invoice #", render: row => row.details.invoiceNumber || "N/A" },
-    { key: "date", className: "w-[11%] whitespace-normal break-words", header: "Date", render: row => formatDate(row.details.date || row.created_at) },
+    { key: "date", className: "w-[11%] whitespace-normal break-words", header: "Date", render: row => row.details.date ? formatDate(row.details.date) : <span className="text-muted-foreground">No date</span> },
     { key: "category", className: "w-[11%] whitespace-normal break-words", header: "Category", render: row => row.category },
     { key: "total", className: "w-[12%] whitespace-nowrap", header: "Total", render: row => receiptMoney(row.details.total, row.details.currency) },
     { key: "status", className: "w-[9%] whitespace-normal break-words", header: "Status", render: row => <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${row.status === "SAVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{row.status === "SAVED" ? "Completed" : "Draft"}</span> },

@@ -13,7 +13,9 @@ export async function GET(request: Request) {
     if (filters.category) query = query.eq("category", filters.category);
     if (filters.status) query = query.eq("status", filters.status);
     if (filters.search) query = query.or(`details->>vendor.ilike.*${filters.search}*,details->>invoiceNumber.ilike.*${filters.search}*`);
-    const { data, count, error } = await query.order("created_at", { ascending: false }).order("id").range(page * 25, page * 25 + 24);
+    // Drafts still need finishing, so they come first. Then the newest invoice date (stored as YYYY-MM-DD, which sorts as text), then the newest upload.
+    const sorted = query.order("status").order("details->>date", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).order("id");
+    const { data, count, error } = await sorted.range(page * 25, page * 25 + 24);
     if (error) throw new Error("Receipt storage is unavailable. Check that the purchase receipts migration has been applied.");
     return Response.json({ rows: data, count }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return receiptError(error); }

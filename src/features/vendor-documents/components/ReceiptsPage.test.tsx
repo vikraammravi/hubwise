@@ -80,3 +80,11 @@ it("opens a read-only summary inside the list and closes it again", async () => 
  await userEvent.click(screen.getByText("Bombay Foods"));
  expect(screen.getByRole("region", { name: "Summary of Bombay Foods" })).toBeVisible();
 });
+
+it("shows No date, not the upload date, for a draft without an invoice date", async () => {
+ vi.mocked(fetch).mockResolvedValue(Response.json({ rows: [{ ...purchaseReceipt, id: "undated", created_at: "2026-12-15T15:00:00Z", details: { ...purchaseReceipt.details, date: "" } }, purchaseReceipt], count: 2 }));
+ render(<ReceiptsPage />);
+ expect(await screen.findByText("No date")).toBeVisible();
+ expect(screen.queryByText("Dec 15, 2026")).not.toBeInTheDocument();
+ expect(screen.getByText("Oct 30, 2026")).toBeVisible();
+});
