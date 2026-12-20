@@ -58,7 +58,7 @@ it("opens on the platform-branded overview with registration unavailable by defa
   expect(screen.getAllByText("Hubwise").length).toBeGreaterThan(0);
   const sidebar = screen.getByRole("complementary");
   expect(within(sidebar).getByText("Hubwise")).toBeInTheDocument();
-  expect(sidebar.textContent).not.toMatch(/Ahaa|Aaha/);
+  expect(sidebar.textContent).not.toMatch(/Aaha|Aaha/);
   expect(navButton("Overview")).toHaveAttribute("aria-current", "page");
   expect(navButton("Businesses")).not.toHaveAttribute("aria-current");
   expect(within(nav()).queryAllByRole("link")).toHaveLength(0);
@@ -213,7 +213,7 @@ it("searches the directory by name or address and filters by status", async () =
   const names = () => within(directoryPanel).queryAllByRole("heading", { level: 3 }).map(heading => heading.textContent);
   const filters = within(directoryPanel).getByRole("group", { name: "Filter businesses" });
   expect(within(filters).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
-  expect(names()).toEqual(["Ahaa", "Northwind Kitchen", "Pending Co"]);
+  expect(names()).toEqual(["Aaha", "Northwind Kitchen", "Pending Co"]);
   expect(within(directoryPanel).getByText("3 of 3 businesses")).toBeInTheDocument();
   const search = within(directoryPanel).getByRole("textbox", { name: "Search businesses" });
   fireEvent.change(search, { target: { value: "  NORTH " } });
@@ -225,7 +225,7 @@ it("searches the directory by name or address and filters by status", async () =
   fireEvent.click(within(filters).getByRole("button", { name: "Active" }));
   expect(within(filters).getByRole("button", { name: "Active" })).toHaveAttribute("aria-pressed", "true");
   expect(within(filters).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
-  expect(names()).toEqual(["Ahaa"]);
+  expect(names()).toEqual(["Aaha"]);
   fireEvent.click(within(filters).getByRole("button", { name: "In setup" }));
   expect(names()).toEqual(["Northwind Kitchen", "Pending Co"]);
   fireEvent.click(within(filters).getByRole("button", { name: "Needs attention" }));
@@ -243,7 +243,7 @@ it("shows directory rows as list items with status pills and slugs", async () =>
   expect(within(exampleRow).getByText("/example-business")).toBeInTheDocument();
   expect(within(exampleRow).getByText("In setup")).toBeInTheDocument();
   expect(within(within(exampleRow).getByRole("list", { name: "Setup progress for Example Business" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Done: Registered", "To do: Admin ready", "To do: Activated"]);
-  expect(within(await row("Ahaa")).getByText("Active")).toBeInTheDocument();
+  expect(within(await row("Aaha")).getByText("Active")).toBeInTheDocument();
   expect(within(directoryPanel).getAllByRole("listitem").filter(item => item.parentElement?.parentElement === directoryPanel)).toHaveLength(2);
 });
 
@@ -632,7 +632,7 @@ it("offers branding on every directory row only when registration is enabled", a
   unmount();
   renderDirectory(<PlatformConsole registrationEnabled />);
   expect(within(await row()).getByRole("button", { name: "Branding" })).toBeInTheDocument();
-  expect(within(await row("Ahaa")).getByRole("button", { name: "Branding" })).toBeInTheDocument();
+  expect(within(await row("Aaha")).getByRole("button", { name: "Branding" })).toBeInTheDocument();
 });
 
 it("saves branding from a directory row, then confirms and refreshes", async () => {
@@ -647,8 +647,8 @@ it("saves branding from a directory row, then confirms and refreshes", async () 
   await waitFor(() => expect(fetchBusinesses).toHaveBeenCalledTimes(2));
 });
 
-it("shows Ahaa's public address, not its registry slug, and finds it by that address", async () => {
-  showing({ ...platformBusinesses[1], id: "ahaa-id", name: "Aaha Truly South", slug: "ahaa" });
+it("shows Aaha's public address, not its old id, and finds it by that address", async () => {
+  showing({ ...platformBusinesses[1], id: "aaha-id", name: "Aaha Truly South", slug: "ahaa" });
   render(<PlatformConsole />);
   const recent = await screen.findByRole("region", { name: "Recently added" });
   expect(await within(recent).findByText("/aaha")).toBeInTheDocument();

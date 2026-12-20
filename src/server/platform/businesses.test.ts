@@ -76,7 +76,7 @@ it("denies cross-origin creation and invalid details before the provisioning RPC
   expect((await createBusiness(request({ name: "Test", slug: "../admin" }))).status).toBe(400);
   expect(db.rpc.mock.calls.some(([name]) => name === "platform_create_business")).toBe(false);
 });
-it.each(["login", "superadmin", "admin", "workspaces", "accept-invite", "aaha", "ahaa"])("reserves /%s for application routing and Ahaa", async slug => {
+it.each(["login", "superadmin", "admin", "workspaces", "accept-invite", "aaha", "ahaa"])("reserves /%s for application routing and Aaha", async slug => {
   const response = await createBusiness(request({ name: "Test", slug }));
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: expect.stringMatching(/reserved/i) });

@@ -7,7 +7,7 @@ begin
  select id into first_user from public.profiles where status::text='active' order by id limit 1;
  select id into other_user from public.profiles where id<>first_user order by id limit 1;
  if first_user is null or other_user is null then raise exception 'Two staging profiles are required'; end if;
- select id into business from public.businesses where slug='ahaa';
+ select id into business from public.businesses where slug in ('aaha','ahaa');
  if (select count(*) from public.business_memberships where business_id=business) <> (select count(*) from public.profiles) then raise exception 'Legacy membership backfill mismatch'; end if;
  if exists(select 1 from public.platform_administrators) then raise exception 'Platform access must not be granted automatically'; end if;
  if exists(select 1 from public.businesses where isolation_ready) then raise exception 'Tenant isolation must remain gated'; end if;

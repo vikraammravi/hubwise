@@ -10,7 +10,7 @@ import { randomUUID, randomInt, createHash } from "node:crypto";
 // Cleanup aborts on unexpected references or business rows instead of deleting
 // anything that a real user might have created while the fixtures were present.
 //
-// node scripts/prepare-staging-isolation-fixtures.mjs --project-ref rvldwakcwxbnqyuttzkn --business-a <staging Ahaa UUID> --branch-a <chosen manager's branch UUID>
+// node scripts/prepare-staging-isolation-fixtures.mjs --project-ref rvldwakcwxbnqyuttzkn --business-a <staging Aaha UUID> --branch-a <chosen manager's branch UUID>
 
 const REF = "rvldwakcwxbnqyuttzkn";
 const uuid = value => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -20,7 +20,7 @@ function arg(name) { const index = process.argv.indexOf(name); return index < 0 
 if (process.argv.includes("--help")) {
   console.log("Prepare only: --project-ref rvldwakcwxbnqyuttzkn --business-a UUID --branch-a UUID. Outputs private setup SQL, guarded cleanup SQL, a credential-free plan and a test PDF. No network calls.");
 } else {
-  if (arg("--project-ref") !== REF || !uuid(arg("--business-a")) || !uuid(arg("--branch-a"))) throw new Error("Provide the exact staging project, Ahaa business UUID and chosen A manager branch UUID.");
+  if (arg("--project-ref") !== REF || !uuid(arg("--business-a")) || !uuid(arg("--branch-a"))) throw new Error("Provide the exact staging project, Aaha business UUID and chosen A manager branch UUID.");
   const config = JSON.parse(await readFile(".local-backups/environment-separation/staging-connection.json", "utf8"));
   if (config.url.replace(/\/$/, "") !== `https://${REF}.supabase.co`) throw new Error("Connection metadata is not staging.");
   const accounts = JSON.parse(await readFile(".local-backups/environment-separation/staging-test-logins.json", "utf8"));
@@ -32,7 +32,7 @@ if (process.argv.includes("--help")) {
   if (![admin, employee, manager, revoked].every(a => uuid(a?.id)) || new Set([admin.id, employee.id, manager.id, revoked.id]).size !== 4) throw new Error("Four distinct staging accounts are required: admin, employee and two managers.");
   const run = randomUUID();
   const slug = `isolation-fixture-${run.slice(0, 18)}`;
-  const stream = `BT /F1 12 Tf 40 740 Td (Ahaa staging isolation fixture) Tj 0 -20 Td (${run}) Tj ET\n`;
+  const stream = `BT /F1 12 Tf 40 740 Td (Aaha staging isolation fixture) Tj 0 -20 Td (${run}) Tj ET\n`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -78,7 +78,7 @@ declare p jsonb := ${embedded}; aa uuid := (p->>'adminA')::uuid; bb uuid := (p->
 begin
  if current_user<>'postgres' then raise exception 'Fixture setup requires staging postgres'; end if;
  if to_regprocedure('public.current_workspace()') is null then raise exception 'Isolation cutover is not installed'; end if;
- if not exists(select 1 from public.businesses where id=ba and slug='ahaa' and status='active' and isolation_ready) then raise exception 'Expected isolated staging Ahaa not found'; end if;
+ if not exists(select 1 from public.businesses where id=ba and slug in ('aaha','ahaa') and status='active' and isolation_ready) then raise exception 'Expected isolated staging Aaha not found'; end if;
  if exists(select 1 from public.businesses where slug=p->>'slug' or id=business_b) then raise exception 'Fixture already exists'; end if;
  if not exists(select 1 from public.business_memberships m join public.profiles pr on pr.id=m.user_id where m.business_id=ba and m.user_id=aa and m.role::text='CENTRAL_ADMIN' and m.status::text='active' and pr.status::text='active') then raise exception 'A admin fixture unavailable'; end if;
  if not exists(select 1 from public.business_memberships m join public.profiles pr on pr.id=m.user_id where m.business_id=ba and m.user_id=ma and m.role::text='BRANCH_MANAGER' and m.status::text='active' and m.location_id=(a->>'branchId')::uuid and pr.status::text='active') then raise exception 'A manager branch does not match provided branch'; end if;
@@ -121,7 +121,7 @@ commit;
 do $$
 declare p jsonb := ${embedded}; a jsonb := p->'manifest'->'businesses'->'a'; b jsonb := p->'manifest'->'businesses'->'b'; x jsonb; k text; inv uuid; n text; expected uuid[]; unexpected boolean;
 begin
- if current_user<>'postgres' or not exists(select 1 from public.businesses where id=(a->>'id')::uuid and slug='ahaa' and isolation_ready) then raise exception 'Not expected staging fixture target'; end if;
+ if current_user<>'postgres' or not exists(select 1 from public.businesses where id=(a->>'id')::uuid and slug in ('aaha','ahaa') and isolation_ready) then raise exception 'Not expected staging fixture target'; end if;
  if not exists(select 1 from public.businesses where id=(b->>'id')::uuid and slug=p->>'slug') then raise exception 'Fixture business absent or mismatched'; end if;
  if exists(select 1 from public.business_memberships where business_id=(b->>'id')::uuid and user_id not in ((p->>'adminA')::uuid,(p->>'adminB')::uuid,(p->>'managerA')::uuid,(p->>'revokedAccount')::uuid)) then raise exception 'Unexpected B member; manual review required'; end if;
  foreach k in array array['a','b'] loop

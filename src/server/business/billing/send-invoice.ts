@@ -7,7 +7,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { loadSessionProfile } from "@/features/workspaces/session";
 import { businessBranding, invoiceContact } from "@/features/workspaces/branding-model";
 import { businessRolePath } from "@/features/workspaces/business-routes";
-import { BUSINESS_API_HEADER, businessWorkspacesEnabled, selectedBusiness } from "@/features/workspaces/context";
+import { expectedBusinessHeader, businessWorkspacesEnabled, selectedBusiness } from "@/features/workspaces/context";
 import { loadInvoicePdf } from "@/server/business/billing/pdf-data";
 import { InvoicePdfDocument } from "@/server/business/billing/InvoicePdfDocument";
 import { deliverEmail } from "@/server/notifications/deliver";
@@ -82,7 +82,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ kin
   if (profileError || !profile || profile.status !== "active" || profile.role !== "CENTRAL_ADMIN") return reply({ error: "Only an active admin can send invoices." }, 403);
 
   // A tab still showing another business must not send this one's invoice.
-  const expected = request.headers.get(BUSINESS_API_HEADER);
+  const expected = expectedBusinessHeader(request.headers);
   if (business && expected && expected !== business.id) return reply({ error: "Workspace changed. Reload before continuing." }, 409);
   let lookup = db.from("weekly_invoices").select("location_id").eq("id", id);
   if (business) lookup = lookup.eq("business_id", business.id);

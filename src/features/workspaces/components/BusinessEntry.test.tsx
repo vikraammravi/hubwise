@@ -64,7 +64,7 @@ it("keeps the entry page open when membership is revoked during selection", asyn
   db.rpc.mockImplementation(name => name === "my_workspaces" ? queryResult(workspaceChoices) : queryResult(null, { message: "Workspace access is unavailable" }));
   render(<BusinessEntry slug="test-business" />);
   expect(await screen.findByText("Workspace access is unavailable")).toBeVisible();
-  expect(document.cookie).not.toContain("ahaa_business=");
+  expect(document.cookie).not.toContain("aaha_business=");
   expect(router.replace).not.toHaveBeenCalled();
   db.rpc.mockImplementation(name => queryResult(name === "my_workspaces" ? workspaceChoices : businessWorkspace));
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -74,6 +74,6 @@ it("rejects a workspace response for a different business", async () => {
   db.rpc.mockImplementation(name => name === "my_workspaces" ? queryResult(workspaceChoices) : queryResult({ ...businessWorkspace, business: { ...businessWorkspace.business, id: otherBusinessId } }));
   render(<BusinessEntry slug="test-business" />);
   expect(await screen.findByText("Workspace selection could not be verified.")).toBeVisible();
-  expect(document.cookie).not.toContain("ahaa_business=");
+  expect(document.cookie).not.toContain("aaha_business=");
   expect(router.replace).not.toHaveBeenCalled();
 });

@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 it("uses the selected membership role, never an admin role from another business", async () => {
   db.from.mockReturnValue(queryResult(adminWorkspace.profile));
-  const response = await proxy(new NextRequest("https://app.test/admin/users", { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest("https://app.test/admin/users", { headers: { cookie: `aaha_business=${businessId}` } }));
   expect(response.headers.get("location")).toBe("https://app.test/test-business/branch/home");
   expect(createServerClient).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ global: { headers: { "x-business-id": businessId } } }));
   expect(db.from).not.toHaveBeenCalled();
@@ -26,13 +26,13 @@ it("retains the login and requests workspace selection when context is missing",
   expect(db.auth.signOut).not.toHaveBeenCalled();
 });
 it("allows an authenticated chooser to recover from an invalid cookie", async () => {
-  const response = await proxy(new NextRequest("https://app.test/workspaces", { headers: { cookie: "ahaa_business=invalid" } }));
+  const response = await proxy(new NextRequest("https://app.test/workspaces", { headers: { cookie: "aaha_business=invalid" } }));
   expect(response.headers.get("location")).toBeNull();
   expect(db.rpc).not.toHaveBeenCalled();
 });
 it.each(["/workspaces", "/login?next=/workspaces"])("hides the workspace chooser entry while signed out at %s", async (path) => {
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `aaha_business=${businessId}` } }));
   expect(response.status).toBe(404);
   expect(response.headers.get("location")).toBeNull();
 });
@@ -57,7 +57,7 @@ it("authorizes platform access independently of customer selection and role", as
   vi.stubEnv("APP_SURFACE", "platform");
   vi.stubEnv("PLATFORM_CONSOLE_ENABLED", "true");
   db.rpc.mockReturnValue(queryResult(true));
-  const response = await proxy(new NextRequest("https://app.test/superadmin", { headers: { cookie: "ahaa_business=invalid" } }));
+  const response = await proxy(new NextRequest("https://app.test/superadmin", { headers: { cookie: "aaha_business=invalid" } }));
   expect(response.status).toBe(200);
   expect(db.rpc).toHaveBeenCalledWith("platform_is_administrator");
   expect(db.from).not.toHaveBeenCalled();
@@ -167,7 +167,7 @@ it("keeps bare login unavailable on the business app and protects against extern
   }
   expect(db.auth.getUser).not.toHaveBeenCalled();
 });
-it("opens the legacy Ahaa entry at the root, but never at a bare /login", async () => {
+it("opens the legacy Aaha entry at the root, but never at a bare /login", async () => {
   vi.stubEnv("APP_SURFACE", "business");
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
   const response = await proxy(new NextRequest("https://app.test/"));
@@ -181,7 +181,7 @@ it("opens the legacy Ahaa entry at the root, but never at a bare /login", async 
   }
   expect(db.auth.getUser).not.toHaveBeenCalled();
 });
-it("opens Ahaa by default only on its own domain, never on the shared Hubwise address", async () => {
+it("opens Aaha by default only on its own domain, never on the shared Hubwise address", async () => {
   vi.stubEnv("APP_SURFACE", "business");
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
   vi.stubEnv("BUSINESS_DEFAULT_HOSTS", "www.aahastore.com, aahastore.com");
@@ -194,7 +194,7 @@ it("opens Ahaa by default only on its own domain, never on the shared Hubwise ad
   expect(business.status).toBe(200);
   expect(business.headers.get("location")).toBeNull();
 });
-it("forwards Ahaa's pages on the shared Hubwise address to its own domain", async () => {
+it("forwards Aaha's pages on the shared Hubwise address to its own domain", async () => {
   vi.stubEnv("APP_SURFACE", "business");
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
   vi.stubEnv("BUSINESS_DEFAULT_HOSTS", "www.aahastore.com,aahastore.com");
@@ -210,7 +210,7 @@ it("forwards Ahaa's pages on the shared Hubwise address to its own domain", asyn
   expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/aahaa"))).headers.get("location")).toBeNull();
   expect((await proxy(new NextRequest("https://hubwise-app.vercel.app/test-business"))).headers.get("location")).toBeNull();
 });
-it("leaves explicit login and recovery destinations in charge on the Ahaa deployment", async () => {
+it("leaves explicit login and recovery destinations in charge on the Aaha deployment", async () => {
   vi.stubEnv("APP_SURFACE", "business");
   vi.stubEnv("BUSINESS_DEFAULT_SLUG", "ahaa");
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
@@ -299,7 +299,7 @@ it("keeps direct business sign-in at the business address", async () => {
 it.each(["/b", "/b/ahaa", "/b/aaha", "/b/ahaaa", "/b/another-tenant", "/b/login", "/login?next=%2Fb%2Fahaa"])(
   "rejects the retired business address %s before loading any session",
   async path => {
-    const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: "ahaa_business=invalid" } }));
+    const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: "aaha_business=invalid" } }));
     expect(response.status).toBe(404);
     expect(response.headers.get("location")).toBeNull();
     expect(db.auth.getUser).not.toHaveBeenCalled();
@@ -310,15 +310,15 @@ it("supports contextual sign-in via the current business address", async () => {
   expect(response.headers.get("location")).toBe("https://app.test/aaha");
 });
 it("lets a signed-in user reach the business entry without trusting an old selection", async () => {
-  const response = await proxy(new NextRequest("https://app.test/test-business", { headers: { cookie: "ahaa_business=invalid" } }));
+  const response = await proxy(new NextRequest("https://app.test/test-business", { headers: { cookie: "aaha_business=invalid" } }));
   expect(response.status).toBe(200);
   expect(db.rpc).not.toHaveBeenCalled();
 });
 it("allows signed-out users to continue to protected pages or recover without a redirect loop from a stale cookie", async () => {
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-  const protectedPage = await proxy(new NextRequest("https://app.test/branch/inventory", { headers: { cookie: "ahaa_business=invalid" } }));
+  const protectedPage = await proxy(new NextRequest("https://app.test/branch/inventory", { headers: { cookie: "aaha_business=invalid" } }));
   expect(protectedPage.headers.get("location")).toBe("https://app.test/login?next=%2Fbranch%2Finventory");
-  const response = await proxy(new NextRequest("https://app.test/login?next=/branch/inventory", { headers: { cookie: "ahaa_business=invalid" } }));
+  const response = await proxy(new NextRequest("https://app.test/login?next=/branch/inventory", { headers: { cookie: "aaha_business=invalid" } }));
   expect(response.status).toBe(200);
   expect(response.headers.get("location")).toBeNull();
 });
@@ -336,7 +336,7 @@ it.each([
   ["/aaha/branch/inventory?next=https://foreign.test", "/aaha/branch/inventory"],
 ])("serves branded sign-in at %s with a safe continuation", async (path, continuation) => {
   db.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: "ahaa_business=invalid" } }));
+  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: "aaha_business=invalid" } }));
   const target = new URL(response.headers.get("x-middleware-rewrite")!);
   expect(response.headers.get("location")).toBeNull();
   expect(response.headers.get("cache-control")).toContain("no-store");
@@ -354,10 +354,25 @@ it.each([
     business: { ...businessWorkspace.business, slug: "ahaa" },
     profile: { ...workspaceProfile, role },
   }));
-  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `aaha_business=${businessId}` } }));
   expect(response.headers.get("location")).toBeNull();
   expect(response.headers.get("x-middleware-rewrite")).toBe(`https://app.test${implementation}`);
   expect(response.headers.get("cache-control")).toContain("no-store");
+});
+
+it.each([
+  ["ahaa", `ahaa_business=${businessId}`], ["ahaa", `aaha_business=${businessId}`],
+  ["aaha", `ahaa_business=${businessId}`], ["aaha", `aaha_business=${businessId}`],
+])("opens Aaha's pages whether the database holds %s and the browser sends %s", async (slug, cookie) => {
+  db.rpc.mockReturnValue(queryResult({ ...adminWorkspace, business: { ...adminWorkspace.business, slug } }));
+  const response = await proxy(new NextRequest("https://app.test/aaha/admin/invoices", { headers: { cookie } }));
+  expect(response.headers.get("location")).toBeNull();
+  expect(response.headers.get("x-middleware-rewrite")).toBe("https://app.test/admin/invoices");
+});
+it("moves old /ahaa links to /aaha, keeping the rest of the address", async () => {
+  const response = await proxy(new NextRequest("https://app.test/ahaa/admin/invoices?x=1"));
+  expect(response.status).toBe(307);
+  expect(response.headers.get("location")).toBe("https://app.test/aaha/admin/invoices?x=1");
 });
 
 it.each([
@@ -371,7 +386,7 @@ it.each([
     business: { ...businessWorkspace.business, slug: "ahaa" },
     profile: { ...workspaceProfile, role },
   }));
-  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest(`https://app.test${path}`, { headers: { cookie: `aaha_business=${businessId}` } }));
   expect(response.headers.get("location")).toBe(`https://app.test${home}`);
   expect(response.headers.get("x-middleware-rewrite")).toBeNull();
 });
@@ -381,7 +396,7 @@ it.each([
   { ...businessWorkspace.business, id: otherBusinessId, slug: "ahaa" },
 ])("never renders a tenant page with an unrelated verified workspace", async business => {
   db.rpc.mockReturnValue(queryResult({ business, profile: adminWorkspace.profile }));
-  const response = await proxy(new NextRequest("https://app.test/aaha/admin/invoices?tab=combined", { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest("https://app.test/aaha/admin/invoices?tab=combined", { headers: { cookie: `aaha_business=${businessId}` } }));
   const target = new URL(response.headers.get("x-middleware-rewrite")!);
   expect(target.pathname).toBe("/aaha");
   expect(target.searchParams.get("next")).toBe("/aaha/admin/invoices?tab=combined");
@@ -389,20 +404,24 @@ it.each([
 
 it("serves old same-role bookmarks without redirecting an internal rewrite back to itself", async () => {
   db.rpc.mockReturnValue(queryResult({ ...adminWorkspace, business: { ...adminWorkspace.business, slug: "ahaa" } }));
-  const response = await proxy(new NextRequest("https://app.test/admin/invoices?tab=combined", { headers: { cookie: `ahaa_business=${businessId}` } }));
+  const response = await proxy(new NextRequest("https://app.test/admin/invoices?tab=combined", { headers: { cookie: `aaha_business=${businessId}` } }));
   expect(response.headers.get("x-middleware-next")).toBe("1");
   expect(response.headers.get("location")).toBeNull();
 });
 it("blocks a stale workspace on business APIs while preserving current and legacy requests", async () => {
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
   const url = "https://app.test/api/receipts";
-  const cookie = `ahaa_business=${businessId}`;
-  const stale = await proxy(new NextRequest(url, { headers: { cookie, "x-ahaa-expected-business-id": otherBusinessId } }));
+  const cookie = `aaha_business=${businessId}`;
+  const stale = await proxy(new NextRequest(url, { headers: { cookie, "x-aaha-expected-business-id": otherBusinessId } }));
   expect(stale.status).toBe(409);
   expect(stale.headers.get("cache-control")).toContain("no-store");
-  const current = await proxy(new NextRequest(url, { headers: { cookie, "x-ahaa-expected-business-id": businessId } }));
+  const current = await proxy(new NextRequest(url, { headers: { cookie, "x-aaha-expected-business-id": businessId } }));
   expect(current.headers.get("x-middleware-next")).toBe("1");
   expect((await proxy(new NextRequest(url, { headers: { cookie } }))).headers.get("x-middleware-next")).toBe("1");
+  // A tab opened before the December 2026 rename sends the old cookie and header names.
+  const oldCookie = `ahaa_business=${businessId}`;
+  expect((await proxy(new NextRequest(url, { headers: { cookie: oldCookie, "x-ahaa-expected-business-id": businessId } }))).headers.get("x-middleware-next")).toBe("1");
+  expect((await proxy(new NextRequest(url, { headers: { cookie: oldCookie, "x-ahaa-expected-business-id": otherBusinessId } }))).status).toBe(409);
 });
 it("keeps invitation acceptance on the business deployment and protects the page from caching and referrers", async () => {
   vi.stubEnv("APP_SURFACE", "business");

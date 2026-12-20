@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aaha Test Agent"
+  short_description: "Write and run requirement-driven Aaha regressions"
+  default_prompt: "Use $aaha-test to test this Aaha change against its original acceptance criteria."

@@ -128,7 +128,7 @@ grant execute on function public.assign_new_business_user(uuid,uuid,uuid,text,te
 create or replace function public.guard_profile_access() returns trigger
 language plpgsql set search_path='' as $$
 begin
- if current_user in ('authenticated','anon','ahaa_operations') then
+ if current_user in ('authenticated','anon','aaha_operations') then
    if tg_op='INSERT' then raise exception 'Use business member management'; end if;
    if new.id is distinct from old.id or new.role is distinct from old.role or new.status is distinct from old.status
    or new.location_id is distinct from old.location_id or new.email is distinct from old.email then raise exception 'Use business member management'; end if;
@@ -137,8 +137,8 @@ begin
  return new;
 end; $$;
 
--- Existing Ahaa is the only tenant enabled by this release set. Other businesses
+-- Existing Aaha is the only tenant enabled by this release set. Other businesses
 -- stay provisioning until isolated onboarding has been separately verified.
-update public.businesses set isolation_ready=true,updated_at=clock_timestamp() where slug='ahaa';
+update public.businesses set isolation_ready=true,updated_at=clock_timestamp() where slug='aaha';
 
 commit;

@@ -21,7 +21,7 @@ it("rejects invalid identifiers and unauthenticated access",async()=>{
   expect((await request("unknown")).status).toBe(400);
   expect((await request()).status).toBe(401);
 });
-it.each(["ahaa_business=not-a-uuid","ahaa_business=%E0%A4%A","ahaa_business=11111111-1111-4111-8111-111111111111; ahaa_business=22222222-2222-4222-8222-222222222222"])("rejects malformed workspace cookies before loading invoice data: %s",async cookie=>{
+it.each(["aaha_business=not-a-uuid","aaha_business=%E0%A4%A","aaha_business=11111111-1111-4111-8111-111111111111; aaha_business=22222222-2222-4222-8222-222222222222"])("rejects malformed workspace cookies before loading invoice data: %s",async cookie=>{
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED","true");
   const response=await request("individual",pdfId,cookie);
   expect(response.status).toBe(400);

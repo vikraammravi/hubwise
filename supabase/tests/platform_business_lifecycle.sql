@@ -4,7 +4,7 @@ declare
   actor uuid;
   owner_id uuid;
   owner_email text;
-  ahaa uuid;
+  aaha uuid;
   empty_id uuid;
   customer uuid;
   fixture_location uuid;
@@ -18,7 +18,7 @@ begin
     from public.profiles p where p.status::text = 'active' and p.email is not null
       and not exists (select 1 from public.platform_administrators a where a.user_id = p.id and a.is_active)
     limit 1;
-  select id into strict ahaa from public.businesses where slug = 'ahaa';
+  select id into strict aaha from public.businesses where slug in ('aaha','ahaa');
   if has_function_privilege('anon', 'public.platform_delete_business(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.platform_set_business_access(uuid,boolean)', 'EXECUTE') then
     raise exception 'Anonymous users can execute business lifecycle functions';
@@ -69,10 +69,10 @@ begin
 
   blocked := false;
   begin
-    perform public.platform_set_business_access(ahaa, true);
+    perform public.platform_set_business_access(aaha, true);
   exception when object_not_in_prerequisite_state or insufficient_privilege then blocked := true;
   end;
-  if not blocked then raise exception 'Ahaa lifecycle protection failed'; end if;
+  if not blocked then raise exception 'Aaha lifecycle protection failed'; end if;
 
   perform public.platform_set_business_access(customer, true);
   if not exists (select 1 from public.businesses where id = customer and status = 'suspended')

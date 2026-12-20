@@ -13,7 +13,7 @@ vi.mock("./InvoicePdfDocument", () => ({ InvoicePdfDocument: vi.fn(() => null) }
 vi.mock("./pdf-data", () => ({ loadInvoicePdf: vi.fn(async () => ({ number: "WK-11111111", branch: { name: "Brampton" }, period: { from: "2026-11-23", to: "2026-11-29" }, total: 113, lines: [] })) }));
 
 const id = "11111111-1111-4111-8111-111111111111";
-const business = { id: "ahaa-id", slug: "ahaa", name: "Ahaa", settings: { invoice_contact: { email: "accounts@aahastore.com" } } };
+const business = { id: "aaha-id", slug: "aaha", name: "Aaha", settings: { invoice_contact: { email: "accounts@aahastore.com" } } };
 const request = (origin = "https://www.aahastore.com") => new Request(`https://www.aahastore.com/api/invoices/combined/${id}/send`, { method: "POST", headers: { origin, host: "www.aahastore.com" } });
 const params = (kind = "combined") => ({ params: Promise.resolve({ kind, id }) });
 const emails = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === "https://api.resend.com/emails").map(([, init]) => JSON.parse(String(init?.body)));
@@ -30,12 +30,12 @@ beforeEach(() => {
   db.rpc.mockReturnValue(queryResult({ sent_at: "2026-11-30T15:00:00Z", published: true }));
   admin = fakeTables({
     business_memberships: [
-      { business_id: "ahaa-id", user_id: "m1", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
-      { business_id: "ahaa-id", user_id: "m2", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
-      { business_id: "ahaa-id", user_id: "other-branch", role: "BRANCH_MANAGER", status: "active", location_id: "mississauga" },
-      { business_id: "ahaa-id", user_id: "staff", role: "EMPLOYEE", status: "active", location_id: "brampton" },
+      { business_id: "aaha-id", user_id: "m1", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
+      { business_id: "aaha-id", user_id: "m2", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
+      { business_id: "aaha-id", user_id: "other-branch", role: "BRANCH_MANAGER", status: "active", location_id: "mississauga" },
+      { business_id: "aaha-id", user_id: "staff", role: "EMPLOYEE", status: "active", location_id: "brampton" },
       { business_id: "other-id", user_id: "elsewhere", role: "BRANCH_MANAGER", status: "active", location_id: "brampton" },
-      { business_id: "ahaa-id", user_id: "gone", role: "BRANCH_MANAGER", status: "inactive", location_id: "brampton" },
+      { business_id: "aaha-id", user_id: "gone", role: "BRANCH_MANAGER", status: "inactive", location_id: "brampton" },
     ],
     profiles: ["m1", "m2", "other-branch", "staff", "elsewhere", "gone"].map(user => ({ id: user, email: `${user}@example.com`, status: "active" })),
   });
@@ -49,7 +49,7 @@ it("sends the invoice, then emails each active manager of that branch separately
   const sent = emails();
   expect(sent.map(email => email.to)).toEqual([["m1@example.com"], ["m2@example.com"]]);
   expect(sent[0]).toMatchObject({
-    from: "Ahaa <no-reply@aahastore.com>", reply_to: "accounts@aahastore.com", subject: "Invoice WK-11111111 from Ahaa",
+    from: "Aaha <no-reply@aahastore.com>", reply_to: "accounts@aahastore.com", subject: "Invoice WK-11111111 from Aaha",
     attachments: [{ filename: "WK-11111111.pdf", content: Buffer.from("%PDF").toString("base64"), content_type: "application/pdf" }],
   });
   expect(sent[0].text).toContain(`https://www.aahastore.com/aaha/branch/invoices/weekly/${id}`);
@@ -89,7 +89,7 @@ it("refuses other sites, branch managers and individual invoices; a refused send
 });
 
 it("refuses a tab still showing another business", async () => {
-  const stale = new Request(`https://www.aahastore.com/api/invoices/combined/${id}/send`, { method: "POST", headers: { origin: "https://www.aahastore.com", host: "www.aahastore.com", "x-ahaa-expected-business-id": "other-id" } });
+  const stale = new Request(`https://www.aahastore.com/api/invoices/combined/${id}/send`, { method: "POST", headers: { origin: "https://www.aahastore.com", host: "www.aahastore.com", "x-aaha-expected-business-id": "other-id" } });
   const response = await POST(stale, params());
   expect(response.status).toBe(409);
   expect(db.rpc).not.toHaveBeenCalled();

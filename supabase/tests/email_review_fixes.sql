@@ -6,18 +6,18 @@ declare
   ip text := encode(sha256(convert_to('ip' || gen_random_uuid()::text, 'UTF8')), 'hex');
   other uuid; used integer; passwords integer; scoped integer;
 begin
-  -- 1. Neither Ahaa's slug nor its address can be taken by a new business.
+  -- 1. Neither Aaha's slug nor its address can be taken by a new business.
   blocked := false;
-  begin insert into public.businesses(name, slug) values ('Copy', 'ahaa'); exception when sqlstate '22023' or unique_violation then blocked := true; end;
-  if not blocked then raise exception 'The ahaa slug is not reserved'; end if;
+  begin insert into public.businesses(name, slug) values ('Copy', 'aaha'); exception when sqlstate '22023' or unique_violation then blocked := true; end;
+  if not blocked then raise exception 'The aaha slug is not reserved'; end if;
   blocked := false;
   begin insert into public.businesses(name, slug) values ('Copy', 'aaha'); exception when sqlstate '22023' or unique_violation then blocked := true; end;
   if not blocked then raise exception 'The aaha address is not reserved'; end if;
-  -- Renaming Ahaa's other fields still works (the guard only checks a changed slug).
-  update public.businesses set name = name where slug = 'ahaa';
+  -- Renaming Aaha's other fields still works (the guard only checks a changed slug).
+  update public.businesses set name = name where slug in ('aaha','ahaa');
 
   -- 2. Sending an invoice that was already sent reports that this call published nothing.
-  select id into business from public.businesses where slug = 'ahaa';
+  select id into business from public.businesses where slug in ('aaha','ahaa');
   other := business;
   select user_id into admin_id from public.business_memberships where business_id = business and role::text = 'CENTRAL_ADMIN' and status::text = 'active' limit 1;
   perform set_config('request.jwt.claim.sub', admin_id::text, true);
@@ -41,9 +41,9 @@ begin
     execute 'reset role';
     if (outcome->>'published')::boolean is distinct from false or outcome->>'sent_at' is null then raise exception 'Resend reported as published: %', outcome; end if;
   else
-    raise notice 'No Ahaa invoice on this database: skipped the send checks';
+    raise notice 'No Aaha invoice on this database: skipped the send checks';
   end if;
-  if pg_get_userbyid((select proowner from pg_proc where oid = 'public.send_weekly_invoice_reporting(uuid)'::regprocedure)) <> 'ahaa_operations' then
+  if pg_get_userbyid((select proowner from pg_proc where oid = 'public.send_weekly_invoice_reporting(uuid)'::regprocedure)) <> 'aaha_operations' then
     raise exception 'Invoice send is not owned like send_weekly_invoice';
   end if;
   execute 'set local role anon';

@@ -2,7 +2,7 @@ import type { OwnerInvitation, PlatformBusiness, PlatformDirectory } from "@/fea
 
 // Synthetic platform directory data. Far-future/past dates keep invitation state stable without fake timers.
 export const platformBusinesses: PlatformBusiness[] = [
-  { id: "a", name: "Ahaa", slug: "ahaa", status: "active", isolation_ready: false, owner_assigned: true, created_at: "2026-11-02T00:00:00Z", invitation: null },
+  { id: "a", name: "Aaha", slug: "aaha", status: "active", isolation_ready: false, owner_assigned: true, created_at: "2026-11-02T00:00:00Z", invitation: null },
   { id: "b", name: "Example Business", slug: "example-business", status: "provisioning", isolation_ready: false, owner_assigned: false, created_at: "2026-11-02T00:00:00Z", invitation: null },
 ];
 export const ownerAssignedBusiness: PlatformBusiness = { ...platformBusinesses[1], owner_assigned: true };

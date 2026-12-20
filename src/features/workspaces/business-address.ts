@@ -5,13 +5,24 @@ const reservedAddresses = new Set([
   "employee", "forgot-password", "hubwise", "login", "set-password", "superadmin", "workspaces",
 ]);
 
-// Ahaa keeps its existing registry slug and uses the brand spelling in public links.
-const ahaaSlug = "ahaa";
-const ahaaAddress = "aaha";
+// Aaha's id and public address. Until December 2026 its id was spelled "ahaa": that spelling still opens Aaha
+// (old links, and the database until its id is renamed) and no other business may take it.
+const aahaSlug = "aaha";
+const legacyAahaSlug = "ahaa";
 
-/** Names no new business may take: the app's own routes, and Ahaa's slug and address even after Ahaa is deleted. */
+/** The current id for a business id read from a link, cookie or the database: the old "ahaa" becomes "aaha". */
+export function canonicalBusinessSlug(slug: string): string {
+  return slug === legacyAahaSlug ? aahaSlug : slug;
+}
+
+/** Every id the database may hold for this business while Aaha's id is being renamed. */
+export function businessSlugSpellings(slug: string): string[] {
+  return canonicalBusinessSlug(slug) === aahaSlug ? [aahaSlug, legacyAahaSlug] : [slug];
+}
+
+/** Names no new business may take: the app's own routes, and Aaha's id in both spellings even after Aaha is deleted. */
 export function businessAddressIsReserved(slug: string): boolean {
-  return reservedAddresses.has(slug) || slug === ahaaAddress || slug === ahaaSlug;
+  return reservedAddresses.has(slug) || slug === aahaSlug || slug === legacyAahaSlug;
 }
 
 export function hasBusinessSlugFormat(slug: string): boolean {
@@ -19,13 +30,14 @@ export function hasBusinessSlugFormat(slug: string): boolean {
 }
 
 export function businessSlugFromAddress(address: string): string | null {
-  if (address === ahaaAddress) return ahaaSlug;
+  if (address === aahaSlug || address === legacyAahaSlug) return aahaSlug;
   return hasBusinessSlugFormat(address) && !reservedAddresses.has(address) ? address : null;
 }
 
-export function businessEntryPath(slug: string): string | null {
+export function businessEntryPath(id: string): string | null {
+  const slug = canonicalBusinessSlug(id);
   if (!hasBusinessSlugFormat(slug)) return null;
-  if (slug === ahaaSlug) return `/${ahaaAddress}`;
+  if (slug === aahaSlug) return `/${aahaSlug}`;
   return businessAddressIsReserved(slug) ? null : `/${slug}`;
 }
 

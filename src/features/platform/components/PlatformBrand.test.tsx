@@ -3,10 +3,10 @@ import { expect, it } from "vitest";
 import { PLATFORM_CONSOLE_TITLE, PLATFORM_NAME } from "../brand";
 import { PlatformBrand } from "./PlatformBrand";
 
-it("uses a platform identity that is not Ahaa branding", () => {
+it("uses a platform identity that is not Aaha branding", () => {
   expect(PLATFORM_NAME).toBe("Hubwise");
   expect(PLATFORM_CONSOLE_TITLE).toBe("Hubwise · Admin");
-  expect(`${PLATFORM_NAME} ${PLATFORM_CONSOLE_TITLE}`).not.toMatch(/ahaa|aaha|truly south/i);
+  expect(`${PLATFORM_NAME} ${PLATFORM_CONSOLE_TITLE}`).not.toMatch(/aaha|ahaa|truly south/i);
 });
 
 it("renders the wordmark with an optional subtitle and a decorative icon", () => {

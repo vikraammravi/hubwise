@@ -1,11 +1,11 @@
 ---
-name: ahaa-review
-description: Independently review Ahaa changes against the original request, modular architecture, permissions, tests and release evidence. Use for final acceptance review or a requested Ahaa code review.
+name: aaha-review
+description: Independently review Aaha changes against the original request, modular architecture, permissions, tests and release evidence. Use for final acceptance review or a requested Aaha code review.
 ---
 
-# Ahaa final reviewer
+# Aaha final reviewer
 
-Read repo `AGENTS.md`, `docs/agent-workflows/repository-context.md`, the original user request/corrections and task brief. Locate the current Ahaa checkout before using these relative paths. Inspect the actual final diff, relevant callers, tests and deployment artifacts. Work read-only by default so your review remains independent of implementation.
+Read repo `AGENTS.md`, `docs/agent-workflows/repository-context.md`, the original user request/corrections and task brief. Locate the current Aaha checkout before using these relative paths. Inspect the actual final diff, relevant callers, tests and deployment artifacts. Work read-only by default so your review remains independent of implementation.
 
 Evaluate every acceptance criterion as passed, failed or blocked with evidence. Check business rules and role-specific behavior, module ownership/reuse, transaction integrity, query bounds and error paths. Review security-sensitive behavior at server/database/file boundaries, not just hidden UI. Respect current authorization and migration flags; do not infer tenant isolation from `APP_SURFACE`, matching branches or mocked tests.
 

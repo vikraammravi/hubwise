@@ -19,7 +19,7 @@ begin
    end if;
    if not exists(select 1 from pg_policies p where p.schemaname='public' and p.tablename=table_name
      and p.policyname='business_boundary' and p.permissive='RESTRICTIVE' and p.cmd='ALL'
-     and p.roles @> array['authenticated','ahaa_operations']::name[]) then
+     and p.roles @> array['authenticated','aaha_operations']::name[]) then
      raise exception 'Restrictive business boundary missing on %',table_name;
    end if;
  end loop;
@@ -29,16 +29,16 @@ begin
  'save_daily_stock','save_order_fulfillment','send_weekly_invoice','set_invoice_payment_status','submit_pickup','validate_catalog_options','weekly_invoice_details'] loop
    if not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
      where n.nspname='public' and p.proname=function_name and p.prosecdef
-     and pg_get_userbyid(p.proowner)='ahaa_operations') then
+     and pg_get_userbyid(p.proowner)='aaha_operations') then
      raise exception 'Restricted function owner missing for %',function_name;
    end if;
    if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
      where n.nspname='public' and p.proname=function_name and p.prosecdef
-     and pg_get_userbyid(p.proowner)<>'ahaa_operations') then
+     and pg_get_userbyid(p.proowner)<>'aaha_operations') then
      raise exception 'Unrestricted security-definer overload found for %',function_name;
    end if;
  end loop;
- if exists(select 1 from pg_roles where rolname='ahaa_operations' and (rolcanlogin or rolbypassrls or rolsuper)) then
+ if exists(select 1 from pg_roles where rolname='aaha_operations' and (rolcanlogin or rolbypassrls or rolsuper)) then
    raise exception 'Operations role can bypass isolation';
  end if;
  if to_regprocedure('public.deduct_stock_when_order_ready()') is null
@@ -46,7 +46,7 @@ begin
      where n.nspname='public' and p.proname='deduct_stock_when_order_ready' and p.prosecdef) then
    raise exception 'Ready stock trigger is missing or has an unexpected elevated overload';
  end if;
- if not has_schema_privilege('ahaa_operations','app_private','usage') or not has_function_privilege('ahaa_operations','app_private.request_user_id()','execute') then
+ if not has_schema_privilege('aaha_operations','app_private','usage') or not has_function_privilege('aaha_operations','app_private.request_user_id()','execute') then
    raise exception 'Operations role lacks access to the request identity helper';
  end if;
  if has_function_privilege('authenticated','public.create_purchase_receipt_for_business(uuid,uuid,uuid,text,text,text,text)','execute')

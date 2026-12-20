@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_KEY, SUPABASE_CONFIGURED } from "@/lib/supabase/env";
 import { activeRole, safeNextPath, userHome } from "@/lib/auth";
-import { BUSINESS_API_HEADER, BUSINESS_HEADER, businessEntrySlug, businessWorkspacesEnabled, selectedBusiness, validBusinessId } from "@/features/workspaces/context";
+import { expectedBusinessHeader, BUSINESS_HEADER, businessEntrySlug, businessWorkspacesEnabled, selectedBusiness, validBusinessId } from "@/features/workspaces/context";
 import { businessAuthPath, businessEntryPath, parseBusinessAuthPath } from "@/features/workspaces/business-address";
 import { businessRoleDestination, businessRolePage, businessRolePath, parseBusinessRolePath } from "@/features/workspaces/business-routes";
 import { loadSessionProfile } from "@/features/workspaces/session";
@@ -106,7 +106,7 @@ export async function proxy(request: NextRequest) {
   // A stale tab must not submit against a different workspace after another tab switches.
   // API handlers still authorize the session, role and selected business themselves.
   if (pathname.startsWith("/api/")) {
-    const expectedBusiness = request.headers.get(BUSINESS_API_HEADER);
+    const expectedBusiness = expectedBusinessHeader(request.headers);
     if (businessMode && businessApi(pathname) && expectedBusiness !== null) {
       let matches = false;
       try { matches = validBusinessId(expectedBusiness) && expectedBusiness === requestSelection(request); }

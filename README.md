@@ -6,7 +6,7 @@ Hub-and-branch operations SaaS: a central hub (kitchen, bakery, warehouse) suppl
 
 **Surfaces:** the business app (one per environment, all clients) and the **Hubwise superadmin console** (`APP_SURFACE=platform`) for onboarding and managing clients. See `docs/release-process.md` and `docs/environments.md`.
 
-> Historical notes below were written when this codebase served Ahaa only ("Aaha Central").
+> Historical notes below were written when this codebase served Aaha only ("Aaha Central").
 
 ## Stack
 

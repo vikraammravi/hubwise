@@ -12,7 +12,7 @@ export type BusinessBranding = { display_name: string | null; accent: string | n
 export type PlatformBusiness = { id: string; name: string; slug: string; status: "provisioning" | "active" | "suspended"; isolation_ready: boolean; owner_assigned: boolean; created_at: string; invitation?: OwnerInvitation | null; branding?: BusinessBranding | null; invoice_contact?: InvoiceContact | null;
   /** Lifecycle action the server allows for this business (Cancel setup, suspend or restore). */
   lifecycle?: BusinessLifecycleAction | null;
-  /** Whether the server allows deleting it with all its data (a suspended business, never Ahaa). */
+  /** Whether the server allows deleting it with all its data (a suspended business, never Aaha). */
   deletable?: boolean };
 export type PlatformDirectory = { businesses: PlatformBusiness[]; invitationsUnavailable: boolean };
 /** "delete" cancels a setup; "purge" deletes a suspended business with all its data. */

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aaha Bug Fixer"
+  short_description: "Trace Aaha bugs through repair, testing and review"
+  default_prompt: "Use $aaha-fix-bug to reproduce and fix this Aaha issue with regression tests and final review."

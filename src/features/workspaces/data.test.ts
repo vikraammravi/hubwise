@@ -18,7 +18,7 @@ it("preserves a newer workspace selection when an older selection fails", async 
     return queryResult(null, { message: "Workspace changed." });
   });
   await expect(chooseWorkspace(businessId)).rejects.toThrow("Workspace changed.");
-  expect(document.cookie).toContain(`ahaa_business=${otherBusinessId}`);
+  expect(document.cookie).toContain(`aaha_business=${otherBusinessId}`);
   expect(setDisplayedBusiness).not.toHaveBeenCalledWith(null);
 });
 
@@ -26,7 +26,7 @@ it("preserves a concurrent selection of the same workspace when the pending sele
   const controller = new AbortController();
   const request = queryResult(businessWorkspace);
   request.abortSignal.mockImplementation(() => {
-    expect(document.cookie).not.toContain("ahaa_business=");
+    expect(document.cookie).not.toContain("aaha_business=");
     saveBusinessSelection(businessId);
     controller.abort();
     return request;
@@ -35,7 +35,7 @@ it("preserves a concurrent selection of the same workspace when the pending sele
 
   await expect(chooseWorkspace(businessId, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   expect(request.setHeader).toHaveBeenCalledWith("x-business-id", businessId);
-  expect(document.cookie).toContain(`ahaa_business=${businessId}`);
+  expect(document.cookie).toContain(`aaha_business=${businessId}`);
   expect(setDisplayedBusiness).not.toHaveBeenCalled();
 });
 
@@ -48,6 +48,6 @@ it("does not overwrite a different workspace selected during verification", asyn
   db.rpc.mockReturnValue(request);
 
   await expect(chooseWorkspace(businessId)).rejects.toThrow("Workspace changed");
-  expect(document.cookie).toContain(`ahaa_business=${otherBusinessId}`);
+  expect(document.cookie).toContain(`aaha_business=${otherBusinessId}`);
   expect(setDisplayedBusiness).not.toHaveBeenCalled();
 });

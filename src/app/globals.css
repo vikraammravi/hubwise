@@ -149,7 +149,7 @@ h1, h2, .heading-tight {
 
 /*
  * Platform (superadmin) surface: its own neutral SaaS palette, applied only when
- * APP_SURFACE=platform (class set on <html> in the root layout). Ahaa is unaffected.
+ * APP_SURFACE=platform (class set on <html> in the root layout). Aaha is unaffected.
  */
 .platform-surface,
 .neutral-surface {

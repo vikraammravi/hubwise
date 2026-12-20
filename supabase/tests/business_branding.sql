@@ -1,15 +1,15 @@
 -- Run only inside a rolled-back transaction after 202611220001_business_branding.sql.
 do $$
 declare
-  actor uuid; outsider uuid; setup_business uuid; ahaa uuid; payload jsonb; blocked boolean;
+  actor uuid; outsider uuid; setup_business uuid; aaha uuid; payload jsonb; blocked boolean;
   fixture_slug text := 'brand-' || replace(gen_random_uuid()::text,'-','');
 begin
   select a.user_id into actor from public.platform_administrators a join public.profiles p on p.id=a.user_id
     where a.is_active and p.status::text='active' limit 1;
   select id into outsider from public.profiles where status::text='active'
     and not exists(select 1 from public.platform_administrators a where a.user_id=profiles.id and a.is_active) limit 1;
-  select id into ahaa from public.businesses where slug='ahaa';
-  if actor is null or outsider is null or ahaa is null then raise exception 'Branding test prerequisites unavailable'; end if;
+  select id into aaha from public.businesses where slug in ('aaha','ahaa');
+  if actor is null or outsider is null or aaha is null then raise exception 'Branding test prerequisites unavailable'; end if;
   if has_function_privilege('anon','public.platform_update_business_branding(uuid,text,text,text)','EXECUTE') then
     raise exception 'Anonymous users can change branding';
   end if;
@@ -20,8 +20,8 @@ begin
 
   -- Anonymous lookup: presentation fields only, active businesses only.
   execute 'set local role anon';
-  payload := public.business_login_branding('ahaa');
-  if payload->>'name' is null or payload->>'logo_url' <> '/aaha-logo.png' or payload->>'palette' <> 'warm' then raise exception 'Ahaa branding not returned: %', payload; end if;
+  payload := public.business_login_branding('aaha');
+  if payload->>'name' is null or payload->>'logo_url' <> '/aaha-logo.png' or payload->>'palette' <> 'warm' then raise exception 'Aaha branding not returned: %', payload; end if;
   if payload ? 'id' or payload ? 'slug' or payload ? 'status' or payload ? 'settings' then raise exception 'Lookup exposes more than branding: %', payload; end if;
   if public.business_login_branding('no-such-business') is not null then raise exception 'Unknown business returned branding'; end if;
   if public.business_login_branding('Bad Slug!') is not null or public.business_login_branding(null) is not null then raise exception 'Invalid slug returned branding'; end if;
@@ -32,7 +32,7 @@ begin
   setup_business := (public.platform_create_business('Branding fixture', fixture_slug)->>'id')::uuid;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   blocked := false;
-  begin perform public.platform_update_business_branding(ahaa,'Hijack',null,null); exception when insufficient_privilege then blocked := true; end;
+  begin perform public.platform_update_business_branding(aaha,'Hijack',null,null); exception when insufficient_privilege then blocked := true; end;
   if not blocked then raise exception 'Non-platform user changed branding'; end if;
 
   perform set_config('request.jwt.claim.sub',actor::text,true);

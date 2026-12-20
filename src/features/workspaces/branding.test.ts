@@ -49,14 +49,14 @@ it("throws a generic error when the lookup fails", async () => {
 
 it("keeps the warm palette only when the business is explicitly marked warm", async () => {
   db.rpc.mockReturnValue(queryResult({ ...loginBrandingRow, palette: "warm" }));
-  expect((await fetchLoginBranding("ahaa", new AbortController().signal))?.palette).toBe("warm");
+  expect((await fetchLoginBranding("aaha", new AbortController().signal))?.palette).toBe("warm");
   db.rpc.mockReturnValue(queryResult({ ...loginBrandingRow, palette: "WARM" }));
-  expect((await fetchLoginBranding("ahaa", new AbortController().signal))?.palette).toBe("neutral");
+  expect((await fetchLoginBranding("aaha", new AbortController().signal))?.palette).toBe("neutral");
 });
 
 it("reads signed-in branding from business settings with safe fallbacks", () => {
-  expect(businessBranding({ name: "Ahaa", settings: { branding: { palette: "warm", logo_url: "/aaha-logo.png", accent: "#F0A020" } } }))
-    .toEqual({ name: "Ahaa", accent: "#f0a020", logoUrl: "/aaha-logo.png", palette: "warm" });
+  expect(businessBranding({ name: "Aaha", settings: { branding: { palette: "warm", logo_url: "/aaha-logo.png", accent: "#F0A020" } } }))
+    .toEqual({ name: "Aaha", accent: "#f0a020", logoUrl: "/aaha-logo.png", palette: "warm" });
   expect(businessBranding({ name: "Spice", settings: { branding: { display_name: "  Spice Route ", logo_url: "//evil.example/x.png", accent: "red" } } }))
     .toEqual({ name: "Spice Route", accent: null, logoUrl: null, palette: "neutral" });
   expect(businessBranding({ name: "Plain", settings: {} })).toEqual({ name: "Plain", accent: null, logoUrl: null, palette: "neutral" });

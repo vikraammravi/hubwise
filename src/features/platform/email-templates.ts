@@ -17,7 +17,7 @@ export type RenderedEmail = { subject: string; html: string; text: string };
 export const EMAIL_TEMPLATE_LIMITS: Record<EmailTemplateField, number> = { subject: 150, heading: 150, body: 2000, button: 40, footer: 400 };
 
 type Placeholder = { key: string; label: string; example: string };
-const BUSINESS: Placeholder = { key: "business", label: "Business name", example: "Ahaa" };
+const BUSINESS: Placeholder = { key: "business", label: "Business name", example: "Aaha" };
 
 export const EMAIL_TEMPLATE_INFO: Record<EmailTemplateKind, { label: string; description: string; placeholders: Placeholder[] }> = {
   password_reset: { label: "Forgot password", description: "Sent when someone asks to reset their password. The button opens a link that works once.",

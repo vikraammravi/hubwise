@@ -4,7 +4,7 @@ export function platformConsoleEnabled() { return platformDeployment() && proces
 
 /**
  * The business a bare visit ("/" or "/login") opens. With BUSINESS_DEFAULT_HOSTS set, only those
- * hostnames get it (e.g. Ahaa's own domain), so the shared Hubwise address never lands on Ahaa.
+ * hostnames get it (e.g. Aaha's own domain), so the shared Hubwise address never lands on Aaha.
  */
 export function businessDefaultSlug(hostname: string): string {
   const slug = process.env.BUSINESS_DEFAULT_SLUG?.trim() ?? "";

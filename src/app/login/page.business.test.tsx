@@ -43,9 +43,9 @@ it("uses the top-level business page; the bare address names no business", async
   expect(container.textContent).not.toMatch(/aaha|ahaa|spice/i);
 });
 
-it("uses /aaha for the Ahaa workspace's existing slug", async () => {
+it("uses /aaha for the Aaha workspace, and moves the old /ahaa address there", async () => {
   const entry = await TenantPage(params("aaha")) as ReactElement<{ slug: string }>;
-  expect(entry.props.slug).toBe("ahaa");
+  expect(entry.props.slug).toBe("aaha");
   await expect(TenantPage(params("ahaa"))).rejects.toThrow("NEXT_REDIRECT:/aaha");
 });
 

@@ -19,9 +19,9 @@ Branch: codex/saas-onboarding. Workspace mode stays disabled and production is u
 
 ## SQL release set
 
-`supabase/planned/workspace_memberships.draft.sql` must be paired atomically with the isolation draft and workspace-aware application code. It enables only the existing Ahaa workspace; new businesses remain behind provisioning/isolation gates. Neither draft is installed.
+`supabase/planned/workspace_memberships.draft.sql` must be paired atomically with the isolation draft and workspace-aware application code. It enables only the existing Aaha workspace; new businesses remain behind provisioning/isolation gates. Neither draft is installed.
 
-The combined rollback-only staging rehearsal passed workspace choices, scoped user lists, last-admin protection, shared-identity protection, membership-only removal, forbidden global-profile changes and service assignment of a temporary Auth fixture. It also reran the existing isolation/receipt-budget and Ahaa fulfillment/Ready-stock regressions. All schema, permission and fixture changes rolled back; no password or email was issued for the temporary fixture.
+The combined rollback-only staging rehearsal passed workspace choices, scoped user lists, last-admin protection, shared-identity protection, membership-only removal, forbidden global-profile changes and service assignment of a temporary Auth fixture. It also reran the existing isolation/receipt-budget and Aaha fulfillment/Ready-stock regressions. All schema, permission and fixture changes rolled back; no password or email was issued for the temporary fixture.
 
 ## Remaining release gates
 

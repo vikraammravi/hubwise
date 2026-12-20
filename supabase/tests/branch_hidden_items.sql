@@ -1,4 +1,4 @@
--- Rollback-only checks for 202612140001_branch_hidden_items.sql. Temporary rows in Ahaa's own business.
+-- Rollback-only checks for 202612140001_branch_hidden_items.sql. Temporary rows in Aaha's own business.
 begin;
 create function pg_temp.act_as(p_user uuid) returns void language plpgsql as $$
 begin
@@ -16,7 +16,7 @@ end; $$;
 do $$
 declare business uuid; admin uuid; one record; two record; category text; unit text; a uuid; b uuid;
 begin
-  select id into strict business from public.businesses where slug='ahaa';
+  select id into strict business from public.businesses where slug in ('aaha','ahaa');
   perform set_config('request.headers', jsonb_build_object('x-business-id', business)::text, true);
   select user_id into strict admin from public.business_memberships where business_id=business and role::text='CENTRAL_ADMIN' and status::text='active' limit 1;
   select user_id,location_id into strict one from public.business_memberships where business_id=business and role::text='BRANCH_MANAGER' and status::text='active' order by user_id limit 1;

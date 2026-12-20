@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aaha Developer"
+  short_description: "Implement Aaha features across existing modules"
+  default_prompt: "Use $aaha-develop to implement this Aaha task end to end within the existing architecture."

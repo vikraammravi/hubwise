@@ -4,7 +4,7 @@
 
 ## Target
 
-- [ ] `main` — Ahaa business app (merging deploys **www.aahastore.com** production)
+- [ ] `main` — Aaha business app (merging deploys **www.aahastore.com** production)
 - [ ] `platform` — operations / superadmin console (merging deploys **operations-platform-admin**)
 
 ## Release checklist

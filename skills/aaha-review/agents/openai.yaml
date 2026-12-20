@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aaha Final Reviewer"
+  short_description: "Review Aaha requirements, code and release evidence"
+  default_prompt: "Use $aaha-review to independently verify this Aaha change and report unmet requirements."

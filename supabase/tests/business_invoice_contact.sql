@@ -1,21 +1,21 @@
 -- Run only inside a rolled-back transaction after 202611240001_business_invoice_contact.sql.
 do $$
 declare
-  actor uuid; outsider uuid; setup_business uuid; ahaa uuid; payload jsonb; blocked boolean; bad text[];
+  actor uuid; outsider uuid; setup_business uuid; aaha uuid; payload jsonb; blocked boolean; bad text[];
   fixture_slug text := 'invoice-' || replace(gen_random_uuid()::text,'-','');
 begin
   select a.user_id into actor from public.platform_administrators a join public.profiles p on p.id=a.user_id
     where a.is_active and p.status::text='active' limit 1;
   select id into outsider from public.profiles where status::text='active'
     and not exists(select 1 from public.platform_administrators a where a.user_id=profiles.id and a.is_active) limit 1;
-  select id into ahaa from public.businesses where slug='ahaa';
-  if actor is null or outsider is null or ahaa is null then raise exception 'Invoice contact test prerequisites unavailable'; end if;
+  select id into aaha from public.businesses where slug in ('aaha','ahaa');
+  if actor is null or outsider is null or aaha is null then raise exception 'Invoice contact test prerequisites unavailable'; end if;
   if has_function_privilege('anon','public.platform_update_business_invoice_contact(uuid,text,text,text,text)','EXECUTE') then
     raise exception 'Anonymous users can change invoice details';
   end if;
-  if (select settings->'invoice_contact'->>'name' from public.businesses where id=ahaa) is distinct from 'Aaha Truly South'
-     or (select settings->'invoice_contact'->>'address' from public.businesses where id=ahaa) not like E'1177 Brimley Road\n%' then
-    raise exception 'Ahaa invoice details were not seeded';
+  if (select settings->'invoice_contact'->>'name' from public.businesses where id=aaha) is distinct from 'Aaha Truly South'
+     or (select settings->'invoice_contact'->>'address' from public.businesses where id=aaha) not like E'1177 Brimley Road\n%' then
+    raise exception 'Aaha invoice details were not seeded';
   end if;
 
   execute 'set local role authenticated';
@@ -24,7 +24,7 @@ begin
 
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   blocked := false;
-  begin perform public.platform_update_business_invoice_contact(ahaa,'Hijack',null,null,null); exception when insufficient_privilege then blocked := true; end;
+  begin perform public.platform_update_business_invoice_contact(aaha,'Hijack',null,null,null); exception when insufficient_privilege then blocked := true; end;
   if not blocked then raise exception 'Non-platform user changed invoice details'; end if;
 
   perform set_config('request.jwt.claim.sub',actor::text,true);

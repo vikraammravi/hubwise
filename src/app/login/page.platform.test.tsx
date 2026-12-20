@@ -14,7 +14,7 @@ vi.mock("next/navigation", async () => {
 });
 beforeEach(() => { vi.stubEnv("APP_SURFACE", "platform"); });
 
-it("brands the superadmin sign-in as the platform, not Ahaa", () => {
+it("brands the superadmin sign-in as the platform, not Aaha", () => {
   render(<Login />);
   expect(screen.getByRole("heading", { name: "Superadmin sign in" })).toBeInTheDocument();
   expect(screen.getAllByText(PLATFORM_NAME).length).toBeGreaterThanOrEqual(1);

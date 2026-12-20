@@ -1,9 +1,9 @@
 ---
-name: ahaa-develop
-description: Implement an Ahaa feature end to end within its existing modular frontend, server and Supabase architecture. Use directly or as the developer role in Ahaa orchestration.
+name: aaha-develop
+description: Implement an Aaha feature end to end within its existing modular frontend, server and Supabase architecture. Use directly or as the developer role in Aaha orchestration.
 ---
 
-# Ahaa developer
+# Aaha developer
 
 Read repo `AGENTS.md`, `docs/agent-workflows/repository-context.md` and the task brief/delivery contract. Read relevant bundled Next.js documentation before changing Next code. Index and trace the existing feature before writing; do not infer ownership from route names alone. If the current checkout or context files cannot be located, ask for the repository path before editing.
 

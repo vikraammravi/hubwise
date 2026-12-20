@@ -78,13 +78,13 @@ it("keeps the active business sign-in link first and its suspend action last", a
   expect(cardActions.onLifecycle).toHaveBeenCalledWith(activeBusiness, "suspend");
 });
 
-it("keeps Ahaa's sign-in address and manages it like any business (suspend, then restore or delete)", () => {
-  const { unmount } = render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa", name: "Ahaa" })} actions={actions()} /></ul>);
+it("keeps Aaha's sign-in address and manages it like any business (suspend, then restore or delete)", () => {
+  const { unmount } = render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "aaha", name: "Aaha" })} actions={actions()} /></ul>);
   expect(screen.getByRole("link", { name: "Open business sign-in" })).toHaveAttribute("href", "https://business.example/aaha");
   expect(screen.getByRole("button", { name: "Suspend business" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Delete business" })).not.toBeInTheDocument();
   unmount();
-  render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "ahaa", name: "Ahaa", status: "suspended" })} actions={actions()} /></ul>);
+  render(<ul><BusinessCard business={served({ ...activeBusiness, slug: "aaha", name: "Aaha", status: "suspended" })} actions={actions()} /></ul>);
   expect(screen.getByRole("button", { name: "Restore access" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Delete business" })).toBeInTheDocument();
 });

@@ -4,7 +4,7 @@
 
 The read-only audit on Ahaa-Staging (`rvldwakcwxbnqyuttzkn`) found 16 business tables, 45 public functions (30 security-definer), 23 row-security policies, 32 foreign keys, no public views, and one private purchase-receipts bucket. Full metadata is stored privately outside Git. The repeatable audit is `supabase/operations/tenant_readiness_audit.sql`.
 
-Current authorization is appropriate to one Ahaa organization with multiple branches. It is not business isolation. In particular, central-admin checks apply across the current organization's records, category/unit names are globally unique, and receipt service-role queries currently distinguish admin versus branch location, not separate businesses.
+Current authorization is appropriate to one Aaha organization with multiple branches. It is not business isolation. In particular, central-admin checks apply across the current organization's records, category/unit names are globally unique, and receipt service-role queries currently distinguish admin versus branch location, not separate businesses.
 
 ## Additive foundation
 
@@ -15,7 +15,7 @@ Current authorization is appropriate to one Ahaa organization with multiple bran
 - platform_administrators: explicit platform permission, separate from CENTRAL_ADMIN.
 - platform_audit_log: append-only from client perspective, recording platform entity changes and authenticated actor identity.
 
-Existing profiles are copied into memberships for Ahaa without changing auth users, passwords or legacy operational records. No existing business admin is automatically promoted. No operational authorization helper is replaced in this foundation. Creating these tables does not enable a second customer, enforce suspension of legacy operations or make any existing data tenant-safe.
+Existing profiles are copied into memberships for Aaha without changing auth users, passwords or legacy operational records. No existing business admin is automatically promoted. No operational authorization helper is replaced in this foundation. Creating these tables does not enable a second customer, enforce suspension of legacy operations or make any existing data tenant-safe.
 
 The migration and foundation assertions passed in one staging transaction that ended in ROLLBACK. After explicit user approval, the foundation and the staging-only bootstrap were installed together in one transaction. Only the active staging admin@aahatrulysouth.com account was granted platform access. Real-login checks passed for admin, manager, employee and anonymous access. Production has no foundation tables. The bootstrap remains an operations script, not an automatic migration or authorization to promote production accounts.
 
@@ -28,7 +28,7 @@ Do not enable platform onboarding or claim tenant isolation until the following 
 ## Required isolation cutover
 
 1. Resolve workspace identity from an authenticated membership. Treat the selected business ID as untrusted and reject inactive memberships and suspended businesses. Apply the same resolver to browser queries, server endpoints and jobs.
-2. Add business_id to operational roots and children, backfill existing Ahaa rows, validate totals and ownership, then enforce NOT NULL, indexes and composite foreign keys. Parent/child references must carry the same business ID, including order/item, invoice/order, pickup/order-line and count/item relationships.
+2. Add business_id to operational roots and children, backfill existing Aaha rows, validate totals and ownership, then enforce NOT NULL, indexes and composite foreign keys. Parent/child references must carry the same business ID, including order/item, invoice/order, pickup/order-line and count/item relationships.
 3. Scope category/unit names and duplicate file hashes to business. Preserve existing archived-name restoration semantics.
 4. Replace global profile-role assumptions with membership role/location in current-role helpers, UI profile loading, user lists and account management. Keep identity information separate from per-business assignments. Removing one membership must not delete an auth user still belonging to another business.
 5. Review all 45 functions. Security-definer functions must explicitly authorize business context and every referenced record; RLS alone does not scope functions owned by a bypass role. Retain atomic stock/invoice/pickup updates. Do not mechanically change function ownership without verifying trigger behaviour and grants.
@@ -44,7 +44,7 @@ Do not enable platform onboarding or claim tenant isolation until the following 
 - Cross-business parent/child references fail at the database layer, including privileged service paths.
 - A membership role is not inherited from the user's other business.
 - Inactive membership and suspended business reject operations through direct queries, APIs and RPCs.
-- Existing Ahaa Ready stock deduction, pickup approvals, inventory balances and published invoice snapshots remain unchanged.
+- Existing Aaha Ready stock deduction, pickup approvals, inventory balances and published invoice snapshots remain unchanged.
 - No runtime request gets an automatic default to another business after access is revoked.
 - Verify role/user cleanup and rollback with two-tenant data present. A pre-isolation UI/server rollback must not bypass new database safeguards.
 

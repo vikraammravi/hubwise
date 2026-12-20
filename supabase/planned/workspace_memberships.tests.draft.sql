@@ -35,7 +35,7 @@ do $$ begin
  if not exists(select 1 from public.profiles where id=(select manager_id from isolation_fixture)) then raise exception 'Identity was removed'; end if;
 end; $$;
 
--- Restore the temporary Ahaa membership before original Ahaa regression checks.
+-- Restore the temporary Aaha membership before original Aaha regression checks.
 insert into public.business_memberships(business_id,user_id,role,status,location_id)
 select business_a,manager_id,'BRANCH_MANAGER','active',branch_a from isolation_fixture;
 select set_config('request.jwt.claim.sub',manager_id::text,true),set_config('request.headers',jsonb_build_object('x-business-id',business_a)::text,true) from isolation_fixture;

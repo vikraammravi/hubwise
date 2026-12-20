@@ -21,7 +21,7 @@ export function AuthShell({
   brand?: ReactNode;
   /** A business accent (#RRGGBB) for buttons and links on its own sign-in page. */
   accent?: string | null;
-  /** Neutral (non-Ahaa) palette for a business's own sign-in page. */
+  /** Neutral (non-Aaha) palette for a business's own sign-in page. */
   neutral?: boolean;
 }) {
   return (

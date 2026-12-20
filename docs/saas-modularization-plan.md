@@ -4,7 +4,7 @@ Status: existing feature isolation (Phases 1 and 2) implemented and verified on 
 
 ## Objective
 
-Preserve Ahaa's current workflows while establishing reusable feature boundaries, then introduce isolated business workspaces and a platform administration experience. Keep the current Next.js deployment and Supabase infrastructure during initial phases.
+Preserve Aaha's current workflows while establishing reusable feature boundaries, then introduce isolated business workspaces and a platform administration experience. Keep the current Next.js deployment and Supabase infrastructure during initial phases.
 
 ## Phase 1: Establish boundaries with vendor documents
 
@@ -31,7 +31,7 @@ Document cross-module calls: orders coordinates pickup, inventory movements and 
 
 ## Phase 3: Design and prove business isolation in staging
 
-- Add businesses and memberships; preserve existing authentication user IDs and map current Ahaa records to one business.
+- Add businesses and memberships; preserve existing authentication user IDs and map current Aaha records to one business.
 - Distinguish platform staff permissions from customer roles. Memberships support one user participating in multiple businesses.
 - Inventory every table, database function, trigger, view, storage policy, API, cache and background operation before changing policies.
 - Use an additive migration and backfill, validate ownership and parent/child consistency, then enforce constraints and policies. Branches and records referenced together must belong to the same business.
@@ -45,7 +45,7 @@ Completion: two staging businesses with admin/manager/employee fixtures cannot r
 
 Build only after Phase 3 passes. Initial capabilities: create a business, invite its first owner, activate/suspend access, configure supported modules/branding and view usage. Enforce suspension on server and database paths, not just navigation.
 
-Separate platform authorization from CENTRAL_ADMIN. Existing Ahaa admins do not automatically become platform administrators. Record platform configuration changes in an audit trail. Routine superadmin work should not grant unrestricted browsing of customer records; any future support access requires explicit scope and auditing.
+Separate platform authorization from CENTRAL_ADMIN. Existing Aaha admins do not automatically become platform administrators. Record platform configuration changes in an audit trail. Routine superadmin work should not grant unrestricted browsing of customer records; any future support access requires explicit scope and auditing.
 
 Exclude arbitrary workflow builders, impersonation, subscription charging and industry-wide customization from the first release.
 

@@ -4,7 +4,7 @@ Two long-lived branches, two Vercel projects:
 
 | Branch | Purpose | Deploys to |
 | --- | --- | --- |
-| `main` | Ahaa business app | ahaa-central → https://www.aahastore.com (production) |
+| `main` | Aaha business app | ahaa-central → https://www.aahastore.com (production) |
 | `platform` | Operations / superadmin console | operations-platform-admin → https://operations-platform-admin.vercel.app |
 
 There is no `staging` branch or `staging.aahastore.com` site (removed November 20, 2026). Every other branch gets a Vercel preview link on the ahaa-central project, connected to the staging database; ahaa-central skips builds of `platform`.
@@ -19,7 +19,7 @@ There is no `staging` branch or `staging.aahastore.com` site (removed November 2
 
 ## Keeping platform in sync
 
-`.github/workflows/sync-main-to-platform.yml` runs whenever `main` changes. If `platform` does not already contain `main`, it opens (or comments on) a pull request **main → platform**, so Ahaa fixes and shared code reach the operations console and the branches do not drift. Review and merge it like any other pull request; resolve conflicts there.
+`.github/workflows/sync-main-to-platform.yml` runs whenever `main` changes. If `platform` does not already contain `main`, it opens (or comments on) a pull request **main → platform**, so Aaha fixes and shared code reach the operations console and the branches do not drift. Review and merge it like any other pull request; resolve conflicts there.
 
 Once platform onboarding is released to production (behind flags that default off), merge `platform` into `main` and point operations-platform-admin back at `main` with `APP_SURFACE=platform`, so one branch feeds both deployments.
 

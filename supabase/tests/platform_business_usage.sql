@@ -1,16 +1,16 @@
 -- Run only inside a rolled-back transaction after 202611250001_platform_business_usage.sql.
 do $$
 declare
-  actor uuid; outsider uuid; ahaa uuid; fixture uuid; usage jsonb; entry jsonb; blocked boolean;
-  ahaa_admin uuid; ahaa_receipt uuid;
+  actor uuid; outsider uuid; aaha uuid; fixture uuid; usage jsonb; entry jsonb; blocked boolean;
+  aaha_admin uuid; aaha_receipt uuid;
   fixture_slug text := 'usage-' || replace(gen_random_uuid()::text,'-','');
 begin
   select a.user_id into actor from public.platform_administrators a join public.profiles p on p.id=a.user_id
     where a.is_active and p.status::text='active' limit 1;
   select id into outsider from public.profiles where status::text='active'
     and not exists(select 1 from public.platform_administrators a where a.user_id=profiles.id and a.is_active) limit 1;
-  select id into ahaa from public.businesses where slug='ahaa';
-  if actor is null or outsider is null or ahaa is null then raise exception 'Usage test prerequisites unavailable'; end if;
+  select id into aaha from public.businesses where slug in ('aaha','ahaa');
+  if actor is null or outsider is null or aaha is null then raise exception 'Usage test prerequisites unavailable'; end if;
 
   -- Defaults keep the previous behaviour; malformed values fall back safely.
   if not public.business_ai_scan_enabled('{}') or public.business_ai_scan_limit('{}') <> 100 then raise exception 'Wrong scan defaults'; end if;
@@ -30,7 +30,7 @@ begin
   begin perform public.platform_business_usage(); exception when insufficient_privilege then blocked := true; end;
   if not blocked then raise exception 'Non-platform user read usage'; end if;
   blocked := false;
-  begin perform public.platform_set_business_ai_scan(ahaa,false,0); exception when insufficient_privilege then blocked := true; end;
+  begin perform public.platform_set_business_ai_scan(aaha,false,0); exception when insufficient_privilege then blocked := true; end;
   if not blocked then raise exception 'Non-platform user changed AI scanning'; end if;
 
   perform set_config('request.jwt.claim.sub',actor::text,true);
@@ -56,23 +56,23 @@ begin
     raise exception 'Fixture setup wrong: %', entry->'setup';
   end if;
   if (entry->'features'->'orders'->>'total')::int <> 0 or entry->'last_activity_at' <> 'null'::jsonb then raise exception 'Fixture features wrong'; end if;
-  select value into entry from jsonb_array_elements(usage) where value->>'business_id' = ahaa::text;
-  if entry is null then raise exception 'Ahaa missing from usage'; end if;
+  select value into entry from jsonb_array_elements(usage) where value->>'business_id' = aaha::text;
+  if entry is null then raise exception 'Aaha missing from usage'; end if;
   -- Counts and dates only: no money, names or contact details leave this function.
   if usage::text ~* '(amount|total_amount|price|subtotal|email|phone|customer|file_name)' then raise exception 'Usage exposes record details'; end if;
 
   -- A disabled business or one at its allowance cannot start a scan.
   execute 'reset role';
-  if (entry->'features'->'orders'->>'total')::int <> (select count(*) from public.orders where business_id=ahaa) then raise exception 'Ahaa order count wrong'; end if;
-  select m.user_id into ahaa_admin from public.business_memberships m join public.profiles p on p.id=m.user_id
-    where m.business_id=ahaa and m.role::text='CENTRAL_ADMIN' and m.status::text='active' and p.status::text='active' limit 1;
-  select id into ahaa_receipt from public.purchase_receipts where business_id=ahaa and location_id is null and deleted_at is null limit 1;
-  if ahaa_admin is not null and ahaa_receipt is not null then
-    update public.businesses set settings=jsonb_set(settings,'{ai_scan}','{"enabled":false,"monthly_limit":100}') where id=ahaa;
-    if public.reserve_receipt_scan_for_business(ahaa,ahaa_receipt,ahaa_admin) then raise exception 'Disabled business started a scan'; end if;
-    update public.businesses set settings=jsonb_set(settings,'{ai_scan}','{"enabled":true,"monthly_limit":0}') where id=ahaa;
-    if public.reserve_receipt_scan_for_business(ahaa,ahaa_receipt,ahaa_admin) then raise exception 'Business over its allowance started a scan'; end if;
+  if (entry->'features'->'orders'->>'total')::int <> (select count(*) from public.orders where business_id=aaha) then raise exception 'Aaha order count wrong'; end if;
+  select m.user_id into aaha_admin from public.business_memberships m join public.profiles p on p.id=m.user_id
+    where m.business_id=aaha and m.role::text='CENTRAL_ADMIN' and m.status::text='active' and p.status::text='active' limit 1;
+  select id into aaha_receipt from public.purchase_receipts where business_id=aaha and location_id is null and deleted_at is null limit 1;
+  if aaha_admin is not null and aaha_receipt is not null then
+    update public.businesses set settings=jsonb_set(settings,'{ai_scan}','{"enabled":false,"monthly_limit":100}') where id=aaha;
+    if public.reserve_receipt_scan_for_business(aaha,aaha_receipt,aaha_admin) then raise exception 'Disabled business started a scan'; end if;
+    update public.businesses set settings=jsonb_set(settings,'{ai_scan}','{"enabled":true,"monthly_limit":0}') where id=aaha;
+    if public.reserve_receipt_scan_for_business(aaha,aaha_receipt,aaha_admin) then raise exception 'Business over its allowance started a scan'; end if;
   else
-    raise notice 'Skipped scan reservation checks: no Ahaa admin receipt available';
+    raise notice 'Skipped scan reservation checks: no Aaha admin receipt available';
   end if;
 end $$;

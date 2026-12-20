@@ -65,12 +65,12 @@ it.each([["suspend", true], ["restore", false]])("validates and forwards access 
   });
 });
 
-it("cancels only a business still in setup, and never Ahaa (it was never in setup)", async () => {
+it("cancels only a business still in setup, and never Aaha (it was never in setup)", async () => {
   db.from.mockReturnValue(queryResult({ slug: "example-business", status: "active", isolation_ready: true }));
   const active = await DELETE(request("DELETE"), context);
   expect(active.status).toBe(409);
   expect((await active.json()).error).toMatch(/Suspend an active business instead/);
-  db.from.mockReturnValue(queryResult({ slug: "ahaa", status: "provisioning", isolation_ready: false }));
+  db.from.mockReturnValue(queryResult({ slug: "aaha", status: "provisioning", isolation_ready: false }));
   expect((await DELETE(request("DELETE"), context)).status).toBe(409);
   db.from.mockReturnValue(queryResult(null));
   expect((await DELETE(request("DELETE"), context)).status).toBe(404);
@@ -92,10 +92,10 @@ it("deletes a suspended business with all its data only after its name is typed 
   expect(db.rpc).not.toHaveBeenCalledWith("platform_delete_business", expect.anything());
 });
 
-it("deletes Ahaa like any business once it is suspended and its name is typed back", async () => {
-  db.from.mockReturnValue(queryResult({ name: "Ahaa", slug: "ahaa", status: "suspended", isolation_ready: true }));
+it("deletes Aaha like any business once it is suspended and its name is typed back", async () => {
+  db.from.mockReturnValue(queryResult({ name: "Aaha", slug: "aaha", status: "suspended", isolation_ready: true }));
   db.rpc.mockImplementation(name => queryResult(name === "platform_is_administrator" ? true : []));
-  const response = await DELETE(new Request(url, { method: "DELETE", headers: { origin: "https://ops.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ confirmName: "ahaa" }) }), context);
+  const response = await DELETE(new Request(url, { method: "DELETE", headers: { origin: "https://ops.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ confirmName: "aaha" }) }), context);
   expect(response.ok).toBe(true);
   expect(db.rpc).toHaveBeenCalledWith("platform_delete_suspended_business", { p_business_id: businessId });
 });

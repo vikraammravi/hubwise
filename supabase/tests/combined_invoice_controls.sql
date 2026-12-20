@@ -7,7 +7,7 @@ declare
   other_order uuid := gen_random_uuid(); other_line uuid := gen_random_uuid();
   invoice uuid; stamp timestamptz; failed boolean; details jsonb;
 begin
-  select id into business from public.businesses where slug='ahaa' and status='active';
+  select id into business from public.businesses where slug in ('aaha','ahaa') and status='active';
   select user_id into admin_id from public.business_memberships where business_id=business and role::text='CENTRAL_ADMIN' and status::text='active' limit 1;
   select user_id,location_id into manager_id,branch from public.business_memberships where business_id=business and role::text='BRANCH_MANAGER' and status::text='active' and location_id is not null limit 1;
   if business is null or admin_id is null or manager_id is null then raise exception 'Missing staging test actors'; end if;

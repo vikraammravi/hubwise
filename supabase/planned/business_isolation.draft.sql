@@ -34,26 +34,26 @@ grant execute on function public.current_business_id() to authenticated,service_
 -- A non-login function owner makes tenant RLS apply inside operational definers.
 -- Keep privileged auth/context helpers outside this role to prevent policy recursion.
 do $$ begin
- if not exists(select 1 from pg_roles where rolname='ahaa_operations') then
-   create role ahaa_operations nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+ if not exists(select 1 from pg_roles where rolname='aaha_operations') then
+   create role aaha_operations nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
  end if;
- if exists(select 1 from pg_roles where rolname='ahaa_operations' and (rolcanlogin or rolbypassrls or rolsuper)) then raise exception 'Unsafe operations role'; end if;
+ if exists(select 1 from pg_roles where rolname='aaha_operations' and (rolcanlogin or rolbypassrls or rolsuper)) then raise exception 'Unsafe operations role'; end if;
 end; $$;
-grant ahaa_operations to postgres;
-grant usage on schema public,app_private to ahaa_operations;
+grant aaha_operations to postgres;
+grant usage on schema public,app_private to aaha_operations;
 -- Supabase owns the auth schema; postgres cannot grant a new role USAGE there.
 -- This helper exposes only the current request identity, never another user's data.
 create function app_private.request_user_id() returns uuid
 language sql stable security definer set search_path=''
 as $$ select auth.uid(); $$;
 revoke all on function app_private.request_user_id() from public,anon;
-grant execute on function app_private.request_user_id() to authenticated,ahaa_operations;
-grant execute on function public.current_business_id() to ahaa_operations;
+grant execute on function app_private.request_user_id() to authenticated,aaha_operations;
+grant execute on function public.current_business_id() to aaha_operations;
 
 do $$
 declare table_name text; original_business uuid;
 begin
- select id into strict original_business from public.businesses where slug='ahaa';
+ select id into strict original_business from public.businesses where slug='aaha';
  foreach table_name in array array['locations','catalog_categories','catalog_units','catalog_items','orders','order_lines',
  'pickup_requests','pickup_request_lines','branch_inventory_counts','branch_inventory_lines','weekly_invoices',
  'weekly_invoice_publications','invoice_edits','catering_events','purchase_receipts'] loop
@@ -61,13 +61,13 @@ begin
    execute format('alter table public.%I alter column business_id set default public.current_business_id()',table_name);
    execute format('alter table public.%I add constraint %I foreign key(business_id) references public.businesses(id)',table_name,table_name||'_business_fk');
    execute format('create unique index %I on public.%I(business_id,id)',table_name||'_business_id_key',table_name);
-   execute format('grant select,insert,update,delete on public.%I to ahaa_operations',table_name);
-   execute format('create policy operations_internal on public.%I for all to ahaa_operations using(true) with check(true)',table_name);
-   execute format('create policy business_boundary on public.%I as restrictive for all to authenticated,ahaa_operations using(business_id=(select public.current_business_id())) with check(business_id=(select public.current_business_id()))',table_name);
+   execute format('grant select,insert,update,delete on public.%I to aaha_operations',table_name);
+   execute format('create policy operations_internal on public.%I for all to aaha_operations using(true) with check(true)',table_name);
+   execute format('create policy business_boundary on public.%I as restrictive for all to authenticated,aaha_operations using(business_id=(select public.current_business_id())) with check(business_id=(select public.current_business_id()))',table_name);
  end loop;
 end; $$;
-grant select on public.profiles,public.business_memberships,public.businesses to ahaa_operations;
-grant usage,select on sequence public.stock_orders_order_number_seq to ahaa_operations;
+grant select on public.profiles,public.business_memberships,public.businesses to aaha_operations;
+grant usage,select on sequence public.stock_orders_order_number_seq to aaha_operations;
 
 -- Cross-business references fail independently of the caller's application checks.
 alter table public.business_memberships drop constraint business_memberships_location_id_fkey;
@@ -127,7 +127,7 @@ select p.id,p.email,p.full_name,m.role,m.location_id,p.created_at,m.updated_at,m
 from public.profiles p join public.business_memberships m on m.user_id=p.id
 where m.business_id=public.current_business_id();
 grant usage on schema app_private to authenticated;
-grant select on app_private.workspace_profiles to authenticated,ahaa_operations;
+grant select on app_private.workspace_profiles to authenticated,aaha_operations;
 
 create or replace function public."current_role"() returns text
 language sql stable security definer set search_path=''
@@ -139,10 +139,10 @@ create or replace function public.inventory_location() returns uuid
 language sql stable security definer set search_path=''
 as $$ select m.location_id from public.business_memberships m join public.locations l on l.id=m.location_id and l.business_id=m.business_id
 where m.user_id=auth.uid() and m.business_id=public.current_business_id() and m.status::text='active' and m.role::text in ('BRANCH_MANAGER','BRANCH_EMPLOYEE') and l.is_central is not true; $$;
-grant execute on function public."current_role"(),public.current_location(),public.inventory_location() to ahaa_operations;
-grant execute on function public.invoice_lines_snapshot(uuid) to ahaa_operations;
+grant execute on function public."current_role"(),public.current_location(),public.inventory_location() to aaha_operations;
+grant execute on function public.invoice_lines_snapshot(uuid) to aaha_operations;
 
-grant create on schema public to ahaa_operations;
+grant create on schema public to aaha_operations;
 
 -- Keep original transactional bodies and grants. Redirect actor reads to membership
 -- projections; run operational SECURITY DEFINER functions as the restricted owner.
@@ -161,20 +161,20 @@ begin
    definition=regexp_replace(definition,'(from|join) public\.profiles\M','\1 app_private.workspace_profiles','gi');
    definition=regexp_replace(definition,'auth\.uid\(\)','app_private.request_user_id()','gi');
    execute definition;
-   if item.prosecdef then execute format('alter function %s owner to ahaa_operations',item.oid::regprocedure); end if;
-   execute format('grant execute on function %s to ahaa_operations',item.oid::regprocedure);
+   if item.prosecdef then execute format('alter function %s owner to aaha_operations',item.oid::regprocedure); end if;
+   execute format('grant execute on function %s to aaha_operations',item.oid::regprocedure);
  end loop;
 end; $$;
 
-revoke create on schema public from ahaa_operations;
+revoke create on schema public from aaha_operations;
 
-create policy operations_profile_read on public.profiles for select to ahaa_operations using(true);
-create policy profile_business_boundary on public.profiles as restrictive for all to authenticated,ahaa_operations
+create policy operations_profile_read on public.profiles for select to aaha_operations using(true);
+create policy profile_business_boundary on public.profiles as restrictive for all to authenticated,aaha_operations
 using(id=auth.uid() or exists(select 1 from public.business_memberships m where m.user_id=profiles.id and m.business_id=public.current_business_id()))
 with check(id=auth.uid() or exists(select 1 from public.business_memberships m where m.user_id=profiles.id and m.business_id=public.current_business_id()));
-create policy operations_membership_read on public.business_memberships for select to ahaa_operations
+create policy operations_membership_read on public.business_memberships for select to aaha_operations
 using(business_id=public.current_business_id());
-create policy operations_business_read on public.businesses for select to ahaa_operations using(id=public.current_business_id());
+create policy operations_business_read on public.businesses for select to aaha_operations using(id=public.current_business_id());
 
 -- Policies that formerly inspected the global profile role now use membership roles.
 drop policy category_admin on public.catalog_categories;

@@ -8,7 +8,7 @@ import { parseLoginBranding } from "@/features/workspaces/branding-model";
 
 /**
  * The business behind /<address>/<page>, with its sign-in address. Only on the business app with
- * workspaces on; an alternative spelling of an address (e.g. /ahaa) moves to the public one (/aaha).
+ * workspaces on; an alternative spelling of an address (e.g. /aaha) moves to the public one (/aaha).
  */
 export async function businessPage(params: Promise<{ slug: string }>, page: BusinessAuthPage, search = "") {
   const { slug: address } = await params;

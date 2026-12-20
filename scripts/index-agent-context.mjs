@@ -19,5 +19,5 @@ async function files(directory) {
 }
 const index = {};
 for (const section of sections) index[section] = await files(resolve(root, section));
-if (!index["src/app"].length) throw new Error("Run this index from the Ahaa repository root.");
+if (!index["src/app"].length) throw new Error("Run this index from the Aaha repository root.");
 console.log(JSON.stringify({ purpose: "File discovery only; verify behavior and deployments separately", sections: index }, null, 2));

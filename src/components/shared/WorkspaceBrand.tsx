@@ -11,8 +11,8 @@ const THEME_CLASS = "neutral-surface";
 const ACCENT_VARS = ["--primary", "--ring", "--saffron-hover", "--sidebar-primary"] as const;
 
 /**
- * The signed-in business's branding; null for the original Ahaa look (warm palette or legacy mode);
- * undefined in workspace mode while no business is known, so no brand (never Ahaa's) is shown.
+ * The signed-in business's branding; null for the original Aaha look (warm palette or legacy mode);
+ * undefined in workspace mode while no business is known, so no brand (never Aaha's) is shown.
  */
 export function useWorkspaceBranding(): LoginBranding | null | undefined {
   const { business } = useCurrentUser();
@@ -62,7 +62,7 @@ export function useWorkspaceTitle() {
   }, [name, pathname]);
 }
 
-/** Header/sidebar brand: Ahaa's logo for the original look, otherwise the business's own mark. */
+/** Header/sidebar brand: Aaha's logo for the original look, otherwise the business's own mark. */
 export function WorkspaceBrand({ branding, size, href }: { branding: LoginBranding | null | undefined; size: "sm" | "md"; href: string }) {
   if (branding === undefined) return null;
   if (branding === null) return <Logo variant="full" size={size} href={href} priority />;

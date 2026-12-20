@@ -18,7 +18,7 @@ the Supabase team and send about 2 emails an hour.
 
 ```
 /aaha/forgot-password          POST /api/password-reset            Email (Resend)
- enter email  ───────────────▶  rate-limit, find active account  ──▶  "Reset your Ahaa password"
+ enter email  ───────────────▶  rate-limit, find active account  ──▶  "Reset your Aaha password"
  "If an account exists,         create one-time link (hash stored)     button → /aaha/set-password#token=…
   we've sent a link"            send email, log result
                                                                       │
@@ -112,7 +112,7 @@ The console is identical at `/hubwise/...`; only platform administrators get a l
 
 1. Build and test locally against staging with Resend's test sending.
 2. Staging migration after a schema backup and a rolled-back rehearsal; then production the same way.
-3. Release code; send a real reset to an address the user chooses, from Ahaa and from the console.
+3. Release code; send a real reset to an address the user chooses, from Aaha and from the console.
 4. Watch the console Email panel for a week.
 
 ## Invoice emails to branches

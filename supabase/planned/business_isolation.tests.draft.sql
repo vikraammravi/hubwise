@@ -6,7 +6,7 @@ create temp table isolation_fixture (business_a uuid,business_b uuid,admin_id uu
 do $$
 declare a uuid; b uuid; admin_user uuid; manager_user uuid; outsider uuid; branch_a uuid; branch_b uuid:=gen_random_uuid(); item_a uuid:=gen_random_uuid(); item_b uuid:=gen_random_uuid(); order_a uuid:=gen_random_uuid(); order_b uuid:=gen_random_uuid(); invoice_a uuid:=gen_random_uuid(); invoice_b uuid:=gen_random_uuid(); pickup_b uuid:=gen_random_uuid(); inventory_b uuid:=gen_random_uuid();
 begin
- select id into strict a from public.businesses where slug='ahaa';
+ select id into strict a from public.businesses where slug='aaha';
  update public.businesses set isolation_ready=true where id=a;
  select user_id into admin_user from public.platform_administrators where is_active limit 1;
  select id,location_id into manager_user,branch_a from public.profiles where role::text='BRANCH_MANAGER' and status::text='active' and location_id is not null order by id limit 1;

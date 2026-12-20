@@ -33,7 +33,7 @@ do $$ declare n text; begin
  or to_regprocedure('public.save_order_fulfillment(uuid,jsonb)') is null
  or to_regprocedure('public.invoice_lines_snapshot(uuid)') is null then raise exception 'Expected operational baseline functions are missing'; end if;
  ${target === "production" ? `if to_regclass('public.businesses') is not null or to_regclass('public.business_memberships') is not null or to_regclass('public.platform_administrators') is not null or to_regclass('public.platform_audit_log') is not null then raise exception 'Production foundation already exists or is partial; reconcile before release'; end if;` : `if to_regclass('public.businesses') is null then raise exception 'Staging foundation is missing'; end if;
- if (select count(*) from public.businesses)<>1 or not exists(select 1 from public.businesses where slug='ahaa' and status='active' and not isolation_ready) then raise exception 'Unexpected staging businesses; review before release'; end if;`}
+ if (select count(*) from public.businesses)<>1 or not exists(select 1 from public.businesses where slug in ('aaha','ahaa') and status='active' and not isolation_ready) then raise exception 'Unexpected staging businesses; review before release'; end if;`}
 end; $$;
 -- Capture this query result with the execution log before applying the release.
 -- Metadata assists recovery planning; it is not a database/Auth/storage backup.
@@ -58,7 +58,7 @@ do $$ declare r record; h text; begin
  execute format('select md5(coalesce(jsonb_agg(to_jsonb(t)-''business_id'' order by id)::text,''[]'')) from public.%I t',r.table_name) into h;
  if h<>r.checksum then raise exception 'Existing application records changed: %',r.table_name; end if;
  end loop;
- if not exists(select 1 from public.businesses where slug='ahaa' and status='active' and isolation_ready) then raise exception 'Ahaa workspace was not enabled'; end if;
+ if not exists(select 1 from public.businesses where slug in ('aaha','ahaa') and status='active' and isolation_ready) then raise exception 'Aaha workspace was not enabled'; end if;
  if to_regprocedure('public.current_workspace()') is null or to_regprocedure('public.my_workspaces()') is null then raise exception 'Workspace functions are missing'; end if;
 end; $$;`;
 const privileges = await transactionBody("supabase/planned/isolation_privilege_audit.tests.draft.sql", "rollback");
@@ -66,7 +66,7 @@ const assertions = [];
 if (mode === "rehearsal" && target === "staging") {
   assertions.push(await transactionBody("supabase/planned/business_isolation.tests.draft.sql", "rollback"));
   assertions.push(await transactionBody("supabase/planned/workspace_memberships.tests.draft.sql", "rollback"));
-  assertions.push("select set_config('request.headers',jsonb_build_object('x-business-id',(select id from public.businesses where slug='ahaa'))::text,true);");
+  assertions.push("select set_config('request.headers',jsonb_build_object('x-business-id',(select id from public.businesses where slug in ('aaha','ahaa')))::text,true);");
   assertions.push(await transactionBody("supabase/tests/operations_refactor.sql", "rollback"));
 }
 const output = path.resolve(".local-backups/saas");
@@ -76,7 +76,7 @@ const sql = [
   `-- PREPARED ONLY. Target: ${target}; mode: ${mode}. Verify the connected project before execution.`,
   "-- Coordinated cutover: NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED=true requires this database release.",
   "-- Legacy receipt RPCs are revoked; an old workspace-disabled deployment cannot be used as a standalone rollback.",
-  "-- Includes existing Ahaa isolation only. No registration, owner onboarding, activation or platform-role grants.",
+  "-- Includes existing Aaha isolation only. No registration, owner onboarding, activation or platform-role grants.",
   ...(target === "production" && mode === "rehearsal" ? ["-- Production rehearsal validates schema/privileges/data preservation only; full two-business fixtures run in staging."] : []),
   "begin;", "set local lock_timeout='5s';", "set local statement_timeout='120s';", "select pg_advisory_xact_lock(730040101);",
   preflight, foundation, isolation, memberships, unchanged, privileges, ...assertions,

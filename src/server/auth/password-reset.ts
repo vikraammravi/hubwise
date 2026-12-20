@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { businessAuthPath, businessEntryPath, businessSlugFromAddress } from "@/features/workspaces/business-address";
+import { businessAuthPath, businessEntryPath, businessSlugFromAddress, businessSlugSpellings, canonicalBusinessSlug } from "@/features/workspaces/business-address";
 import { businessBranding, invoiceContact } from "@/features/workspaces/branding-model";
 import { platformAuthPath, PLATFORM_SIGN_IN } from "@/features/platform/brand";
 import { validEmailAddress } from "@/server/infrastructure/email/email";
@@ -31,9 +31,9 @@ async function scopedBusiness(admin: Admin, scope: ResetScope): Promise<Business
   if (scope === "platform") return null;
   const slug = businessSlugFromAddress(scope.business);
   if (!slug) return "none";
-  const { data, error } = await admin.from("businesses").select("id,slug,name,settings,status").eq("slug", slug).maybeSingle();
+  const { data, error } = await admin.from("businesses").select("id,slug,name,settings,status").in("slug", businessSlugSpellings(slug)).maybeSingle();
   if (error || !data || data.status !== "active") return "none";
-  return { id: data.id, slug: data.slug, name: data.name, settings: (data.settings ?? {}) as Record<string, unknown> };
+  return { id: data.id, slug: canonicalBusinessSlug(data.slug), name: data.name, settings: (data.settings ?? {}) as Record<string, unknown> };
 }
 
 /** The active account for this email that may use this scope: an active member of the business, or an active platform administrator. */

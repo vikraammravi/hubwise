@@ -33,10 +33,10 @@ do $$ declare r record; hash text; begin
  if hash<>r.checksum then raise exception 'Operational data changed during migration: %',r.table_name; end if;
  end loop;
 end; $$;`;
-const selectAhaa = "select set_config('request.headers',jsonb_build_object('x-business-id',(select id from public.businesses where slug='ahaa'))::text,true);";
+const selectAaha = "select set_config('request.headers',jsonb_build_object('x-business-id',(select id from public.businesses where slug in ('aaha','ahaa')))::text,true);";
 await fs.mkdir(".local-backups/saas", { recursive: true });
 await fs.writeFile(".local-backups/saas/isolation-rehearsal.sql", [
   "-- STAGING ONLY. Entire migration, privilege changes and fixtures roll back.",
-  "begin;", baseline, migration, membershipMigration, unchanged, privilegeAssertions, assertions, membershipAssertions, selectAhaa, regression, "rollback;",
+  "begin;", baseline, migration, membershipMigration, unchanged, privilegeAssertions, assertions, membershipAssertions, selectAaha, regression, "rollback;",
 ].join("\n"));
 console.log("Prepared .local-backups/saas/isolation-rehearsal.sql (rollback-only; no database connection).");

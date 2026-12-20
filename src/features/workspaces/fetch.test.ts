@@ -6,15 +6,15 @@ import { businessId, otherBusinessId } from "@tests/mocks/workspaces";
 beforeEach(() => {
   setDisplayedBusiness(null);
   vi.stubEnv("NEXT_PUBLIC_BUSINESS_WORKSPACES_ENABLED", "true");
-  document.cookie = `ahaa_business=${businessId}; path=/`;
+  document.cookie = `aaha_business=${businessId}; path=/`;
   vi.mocked(fetch).mockResolvedValue(new Response("{}"));
 });
-afterEach(() => { document.cookie = "ahaa_business=; Max-Age=0; path=/"; setDisplayedBusiness(null); });
+afterEach(() => { document.cookie = "aaha_business=; Max-Age=0; path=/"; setDisplayedBusiness(null); });
 it("sends the displayed business even if another tab changed the cookie", () => {
   setDisplayedBusiness(businessId);
-  document.cookie = `ahaa_business=${otherBusinessId}; path=/`;
+  document.cookie = `aaha_business=${otherBusinessId}; path=/`;
   const headers = new Headers(businessApiHeaders({ "Content-Type": "application/json" }));
-  expect(headers.get("x-ahaa-expected-business-id")).toBe(businessId);
+  expect(headers.get("x-aaha-expected-business-id")).toBe(businessId);
   expect(headers.get("Content-Type")).toBe("application/json");
 });
 it("forwards selection only to this project's data endpoints and preserves request options", async () => {
@@ -32,13 +32,13 @@ it("does not transmit business selection to external hosts or authentication end
   expect(vi.mocked(fetch).mock.calls.every(call => !call[1]?.headers)).toBe(true);
 });
 it("rejects invalid selection before sending a data request", async () => {
-  document.cookie = "ahaa_business=invalid; path=/";
+  document.cookie = "aaha_business=invalid; path=/";
   await expect(workspaceFetch(SUPABASE_URL + "/rest/v1/orders")).rejects.toThrow("Invalid workspace");
   expect(fetch).not.toHaveBeenCalled();
 });
 it("blocks stale-page writes after another tab changes the selected business", async () => {
   setDisplayedBusiness(businessId);
-  document.cookie = `ahaa_business=${otherBusinessId}; path=/`;
+  document.cookie = `aaha_business=${otherBusinessId}; path=/`;
   await expect(workspaceFetch(SUPABASE_URL + "/rest/v1/orders", { method: "POST" })).rejects.toThrow("Workspace changed");
   expect(fetch).not.toHaveBeenCalled();
   await workspaceFetch(SUPABASE_URL + "/rest/v1/rpc/current_workspace", { method: "POST" });
@@ -48,12 +48,12 @@ it("discards a response if the workspace changes while it is in flight", async (
   let finish!: (value: Response) => void;
   vi.mocked(fetch).mockReturnValue(new Promise(resolve => { finish = resolve; }));
   const request = workspaceFetch(SUPABASE_URL + "/rest/v1/orders");
-  document.cookie = `ahaa_business=${otherBusinessId}; path=/`;
+  document.cookie = `aaha_business=${otherBusinessId}; path=/`;
   finish(new Response("[]"));
   await expect(request).rejects.toThrow("Workspace changed");
 });
 it("allows the chooser to recover from a malformed selection without forwarding it", async () => {
-  document.cookie = "ahaa_business=invalid; path=/";
+  document.cookie = "aaha_business=invalid; path=/";
   await workspaceFetch(SUPABASE_URL + "/rest/v1/rpc/my_workspaces", { method: "POST" });
   expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).has("x-business-id")).toBe(false);
 });
@@ -64,7 +64,7 @@ it("authorizes an explicit candidate without changing the selected workspace", a
     headers: { "x-business-id": otherBusinessId },
   });
   expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get("x-business-id")).toBe(otherBusinessId);
-  expect(document.cookie).toContain(`ahaa_business=${businessId}`);
+  expect(document.cookie).toContain(`aaha_business=${businessId}`);
 });
 
 it("rejects a malformed explicit workspace candidate before sending the request", async () => {

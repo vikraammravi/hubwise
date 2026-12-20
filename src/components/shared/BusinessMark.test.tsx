@@ -19,5 +19,5 @@ it("falls back to initials on the accent colour, or a neutral colour", () => {
   expect(screen.getByText("S")).toHaveStyle({ backgroundColor: "#334155" });
   rerender(<BusinessMark name="   " />);
   expect(screen.getByText("?")).toBeInTheDocument();
-  expect(container.textContent).not.toMatch(/Aaha|Ahaa/);
+  expect(container.textContent).not.toMatch(/Aaha|Aaha/);
 });

@@ -9,8 +9,8 @@ vi.mock("../data", async importOriginal => ({ ...await importOriginal<typeof imp
   fetchEmailTemplates: vi.fn(), saveEmailTemplate: vi.fn(), resetEmailTemplate: vi.fn() }));
 
 const SHOP = "11111111-1111-4111-8111-111111111111";
-const shop = { id: SHOP, name: "Ahaa", slug: "ahaa", status: "active", isolation_ready: true, owner_assigned: true, created_at: "2026-11-01T00:00:00Z",
-  branding: { display_name: "Ahaa Store", accent: "#f0a020", logo_url: null } } as unknown as PlatformBusiness;
+const shop = { id: SHOP, name: "Aaha", slug: "aaha", status: "active", isolation_ready: true, owner_assigned: true, created_at: "2026-11-01T00:00:00Z",
+  branding: { display_name: "Aaha Store", accent: "#f0a020", logo_url: null } } as unknown as PlatformBusiness;
 const entries = (own: Partial<Record<string, typeof DEFAULT_EMAIL_TEMPLATES.password_reset>> = {}, shared: typeof own = {}): EmailTemplateEntry[] =>
   EMAIL_TEMPLATE_KINDS.map(kind => ({ kind, own: own[kind] ?? null, shared: shared[kind] ?? null, updatedAt: own[kind] ? "2026-12-05T12:00:00Z" : null }));
 const preview = () => screen.getByTitle(/^Preview of the/).getAttribute("srcdoc") ?? "";
@@ -35,9 +35,9 @@ it("loads a business's templates when it is chosen, in its branding", async () =
   expect(await screen.findByDisplayValue("Shared {business} subject")).toBeInTheDocument();
   expect(fetchEmailTemplates).toHaveBeenLastCalledWith(SHOP, expect.any(AbortSignal));
   expect(screen.getByText("Using the default")).toBeInTheDocument();
-  expect(screen.getByText(/Ahaa uses the default for every business/)).toBeInTheDocument();
+  expect(screen.getByText(/Aaha uses the default for every business/)).toBeInTheDocument();
   expect(preview()).toContain("#f0a020");
-  expect(screen.getByText(/Subject:/).parentElement).toHaveTextContent("Subject: Shared Ahaa Store subject");
+  expect(screen.getByText(/Subject:/).parentElement).toHaveTextContent("Subject: Shared Aaha Store subject");
 });
 
 it("flags an unknown placeholder and keeps Save off until it is fixed", async () => {

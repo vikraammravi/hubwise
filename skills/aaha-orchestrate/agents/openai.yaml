@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aaha Feature Orchestrator"
+  short_description: "Coordinate Aaha features from request to review"
+  default_prompt: "Use $aaha-orchestrate to deliver this Aaha feature with developer, test and review agents."

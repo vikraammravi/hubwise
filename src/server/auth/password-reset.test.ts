@@ -14,7 +14,7 @@ const origin = "https://www.aahastore.com";
 function world() {
   return fakeTables({
     businesses: [
-      { id: "ahaa-id", slug: "ahaa", name: "Ahaa", status: "active", settings: { branding: { accent: "#C2410C", logo_url: "/aaha-logo.png" }, invoice_contact: { email: "accounts@aahastore.com" } } },
+      { id: "aaha-id", slug: "aaha", name: "Aaha", status: "active", settings: { branding: { accent: "#C2410C", logo_url: "/aaha-logo.png" }, invoice_contact: { email: "accounts@aahastore.com" } } },
       { id: "maple-id", slug: "maple-kitchen", name: "Maple", status: "active", settings: {} },
       { id: "setup-id", slug: "setup-co", name: "Setup", status: "provisioning", settings: {} },
     ],
@@ -24,8 +24,8 @@ function world() {
       { id: "left", email: "left@example.com", status: "inactive" },
     ],
     business_memberships: [
-      { business_id: "ahaa-id", user_id: "manager", status: "active" },
-      { business_id: "ahaa-id", user_id: "left", status: "active" },
+      { business_id: "aaha-id", user_id: "manager", status: "active" },
+      { business_id: "aaha-id", user_id: "left", status: "active" },
     ],
     platform_administrators: [{ user_id: "owner", is_active: true }],
   });
@@ -43,12 +43,12 @@ it("emails an active member a one-time link to their business's own page, in its
   const db = world();
   await requestReset({ email: " manager@example.com ", scope: { business: "aaha" }, origin, clientAddress: "203.0.113.9" }, db as unknown as Admin);
   const [email] = sentEmails();
-  expect(email).toMatchObject({ to: ["Manager@Example.com"], from: "Ahaa <no-reply@aahastore.com>", reply_to: "accounts@aahastore.com", subject: "Reset your Ahaa password" });
+  expect(email).toMatchObject({ to: ["Manager@Example.com"], from: "Aaha <no-reply@aahastore.com>", reply_to: "accounts@aahastore.com", subject: "Reset your Aaha password" });
   expect(email.text).toContain(`${origin}/aaha/set-password?flow=reset#token=`);
   expect(email.html).toContain(`src="${origin}/aaha-logo.png"`);
   // Only the hash of the secret is stored, for this business, with the requester's address hashed.
   const token = linkToken(email);
-  expect(db.rows("password_reset_tokens")).toEqual([expect.objectContaining({ user_id: "manager", business_id: "ahaa-id", token_hash: sha(token) })]);
+  expect(db.rows("password_reset_tokens")).toEqual([expect.objectContaining({ user_id: "manager", business_id: "aaha-id", token_hash: sha(token) })]);
   expect(JSON.stringify(db.rows("password_reset_tokens"))).not.toContain(token);
   expect(db.rows("password_reset_tokens")[0].request_hash).toBe(keyedHash("reset-ip", "203.0.113.9"));
   expect(db.rows("password_reset_requests")).toEqual([expect.objectContaining({ request_hash: keyedHash("reset-ip", "203.0.113.9") })]);
@@ -105,7 +105,7 @@ it("a link works once, for its own business, and signs the account out everywher
   await expect(completeReset({ token, password: "a-new-password-1", scope: { business: "aaha" }, origin }, db as unknown as Admin)).resolves.toEqual({ ok: true, signInPath: "/aaha", signedOutElsewhere: true });
   expect(setPassword).toHaveBeenCalledWith("manager", "a-new-password-1", db);
   expect(signOutEverywhere).toHaveBeenCalledWith("manager", db);
-  expect(sentEmails()[0]).toMatchObject({ subject: "Your Ahaa password was changed" });
+  expect(sentEmails()[0]).toMatchObject({ subject: "Your Aaha password was changed" });
 
   await expect(completeReset({ token, password: "another-password-2", scope: { business: "aaha" }, origin }, db as unknown as Admin)).resolves.toMatchObject({ ok: false, status: 400 });
   expect(setPassword).toHaveBeenCalledTimes(1);
@@ -114,7 +114,7 @@ it("a link works once, for its own business, and signs the account out everywher
 it("refuses expired links and accounts that lost access, and frees the link if saving fails", async () => {
   const db = world();
   const token = "A".repeat(43);
-  db.rows("password_reset_tokens").push({ id: "t1", user_id: "manager", business_id: "ahaa-id", token_hash: sha(token), expires_at: new Date(Date.now() - 1000).toISOString(), used_at: null });
+  db.rows("password_reset_tokens").push({ id: "t1", user_id: "manager", business_id: "aaha-id", token_hash: sha(token), expires_at: new Date(Date.now() - 1000).toISOString(), used_at: null });
   await expect(completeReset({ token, password: "a-new-password-1", scope: { business: "aaha" }, origin }, db as unknown as Admin)).resolves.toMatchObject({ ok: false, status: 400 });
 
   db.rows("password_reset_tokens")[0].expires_at = new Date(Date.now() + 60_000).toISOString();
@@ -193,11 +193,11 @@ it("one business's password emails cannot use up another's", async () => {
   db.rows("email_log").push(...Array.from({ length: 2 }, () => ({ kind: "password_reset", business_id: "maple-id", status: "sent", created_at: now })));
   await requestReset({ email: "manager@example.com", scope: { business: "aaha" }, origin, clientAddress: null }, db as unknown as Admin);
   expect(sentEmails()).toHaveLength(1);
-  db.rows("email_log").push({ kind: "password_reset", business_id: "ahaa-id", status: "sent", created_at: now });
+  db.rows("email_log").push({ kind: "password_reset", business_id: "aaha-id", status: "sent", created_at: now });
   vi.mocked(fetch).mockClear();
   await requestReset({ email: "manager@example.com", scope: { business: "aaha" }, origin, clientAddress: null }, db as unknown as Admin);
   expect(fetch).not.toHaveBeenCalled();
-  expect(db.rows("email_log").at(-1)).toMatchObject({ business_id: "ahaa-id", status: "skipped_limit", reason: "daily_cap" });
+  expect(db.rows("email_log").at(-1)).toMatchObject({ business_id: "aaha-id", status: "skipped_limit", reason: "daily_cap" });
 });
 
 it("without a trusted address, the password-changed notice has no link", async () => {
@@ -207,7 +207,7 @@ it("without a trusted address, the password-changed notice has no link", async (
   vi.mocked(fetch).mockClear();
   await expect(completeReset({ token, password: "a-new-password-1", scope: { business: "aaha" }, origin: null }, db as unknown as Admin)).resolves.toMatchObject({ ok: true });
   const [notice] = sentEmails();
-  expect(notice.subject).toBe("Your Ahaa password was changed");
+  expect(notice.subject).toBe("Your Aaha password was changed");
   expect(notice.html).not.toContain("<a href");
   expect(notice.html).not.toContain("aaha-logo.png");
 });

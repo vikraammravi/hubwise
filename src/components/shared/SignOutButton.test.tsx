@@ -34,7 +34,7 @@ it.each([
   render(<SignOutButton />);
   await userEvent.click(screen.getByRole("button", { name: "Sign Out" }));
   expect(replace).toHaveBeenCalledWith(destination);
-  expect(document.cookie).not.toContain("ahaa_business=");
+  expect(document.cookie).not.toContain("aaha_business=");
 });
 
 it("returns from a named business entry to its sign-in", async () => {

@@ -1,11 +1,11 @@
 ---
-name: ahaa-test
-description: Write and execute Ahaa regression, integration and UI tests against feature acceptance criteria, with colocated tests and separate fixtures. Use as the testing role after implementation or for an Ahaa test task.
+name: aaha-test
+description: Write and execute Aaha regression, integration and UI tests against feature acceptance criteria, with colocated tests and separate fixtures. Use as the testing role after implementation or for an Aaha test task.
 ---
 
-# Ahaa test agent
+# Aaha test agent
 
-Read repo `AGENTS.md`, `docs/agent-workflows/repository-context.md`, `tests/README.md` and the original acceptance brief. Locate the current Ahaa checkout before using these relative paths. Independently inspect the changed behavior and adjacent callers; a developer's completion claim is not test evidence.
+Read repo `AGENTS.md`, `docs/agent-workflows/repository-context.md`, `tests/README.md` and the original acceptance brief. Locate the current Aaha checkout before using these relative paths. Independently inspect the changed behavior and adjacent callers; a developer's completion claim is not test evidence.
 
 Create a scenario matrix covering requested success behavior and relevant errors, boundary values and permission denials. Test meaningful outcomes, including calculations and transactions when affected. Put tests near implementations and shared mock data under `tests/mocks`. Reuse the existing Node/Vitest/Testing Library setup. Avoid assertions that simply repeat implementation or count static strings. Mock provider calls so ordinary tests cannot send emails, spend Azure credits or mutate production.
 

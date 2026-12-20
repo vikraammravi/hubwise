@@ -6,7 +6,7 @@ import { emailTemplateFor, invoiceSentEmail, passwordChangedEmail, passwordReset
 const SHOP = "11111111-1111-4111-8111-111111111111";
 const row = (business_id: string | null, subject: string, kind = "password_reset") => ({ business_id, kind, subject, heading: "Heading", body: "Body", button: "Go", footer: "" });
 const lookup = (rows: Record<string, unknown>[]) => fakeTables({ email_templates: rows }) as never;
-const brand = { name: "Ahaa", accent: "#f0a020", logoUrl: null };
+const brand = { name: "Aaha", accent: "#f0a020", logoUrl: null };
 
 describe("which words an email uses", () => {
   it("prefers the business's own, then the default for everyone, then the built-in words", async () => {
@@ -43,7 +43,7 @@ describe("the emails", () => {
   it("use a saved template's words", () => {
     const template = { subject: "{business}: new password link", heading: "Hello", body: "Valid {minutes} min.", button: "Reset", footer: "" };
     const email = passwordResetEmail(brand, "https://a.example/reset", 15, template);
-    expect(email.subject).toBe("Ahaa: new password link");
+    expect(email.subject).toBe("Aaha: new password link");
     expect(email.text).toBe("Hello\n\nValid 15 min.\nReset: https://a.example/reset");
   });
 });

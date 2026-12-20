@@ -1,4 +1,4 @@
--- Rollback-only checks for 202612130002_admin_delete_order.sql. Uses Ahaa's own accounts with temporary rows.
+-- Rollback-only checks for 202612130002_admin_delete_order.sql. Uses Aaha's own accounts with temporary rows.
 begin;
 set local timezone = 'America/Toronto';
 
@@ -22,7 +22,7 @@ end; $$;
 do $$
 declare business uuid; admin uuid; manager uuid; branch uuid; other uuid; a uuid; b uuid; category text; unit text;
 begin
-  select id into strict business from public.businesses where slug='ahaa';
+  select id into strict business from public.businesses where slug in ('aaha','ahaa');
   perform set_config('request.headers', jsonb_build_object('x-business-id', business)::text, true);
   select m.user_id into strict admin from public.business_memberships m join public.profiles p on p.id=m.user_id
     where m.business_id=business and m.role::text='CENTRAL_ADMIN' and m.status::text='active' and p.status::text='active' limit 1;

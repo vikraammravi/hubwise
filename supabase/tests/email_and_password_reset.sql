@@ -1,22 +1,22 @@
 -- Run only inside a rolled-back transaction after 202612040001_email_and_password_reset.sql.
 do $$
 declare
-  actor uuid; member uuid; ahaa uuid; summary jsonb; blocked boolean; token_id uuid;
+  actor uuid; member uuid; aaha uuid; summary jsonb; blocked boolean; token_id uuid;
   hash text := encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex');
 begin
   select a.user_id into strict actor from public.platform_administrators a join public.profiles p on p.id = a.user_id
     where a.is_active and p.status::text = 'active' limit 1;
   select m.user_id into strict member from public.business_memberships m join public.profiles p on p.id = m.user_id
     where m.status::text = 'active' and not exists (select 1 from public.platform_administrators a where a.user_id = m.user_id and a.is_active) limit 1;
-  select id into strict ahaa from public.businesses where slug = 'ahaa';
+  select id into strict aaha from public.businesses where slug in ('aaha','ahaa');
 
   -- The server (service_role) writes reset links and the email log.
   execute 'set local role service_role';
   insert into public.password_reset_tokens(user_id, business_id, token_hash, expires_at)
-    values (member, ahaa, hash, clock_timestamp() + interval '1 hour') returning id into token_id;
+    values (member, aaha, hash, clock_timestamp() + interval '1 hour') returning id into token_id;
   insert into public.email_log(kind, business_id, recipient_hash, provider, provider_id, status, reason) values
-    ('password_reset', ahaa, hash, 'resend', 'fixture', 'sent', null),
-    ('invoice_sent', ahaa, hash, 'resend', null, 'failed', 'service_error'),
+    ('password_reset', aaha, hash, 'resend', 'fixture', 'sent', null),
+    ('invoice_sent', aaha, hash, 'resend', null, 'failed', 'service_error'),
     ('test', null, hash, 'resend', null, 'skipped_limit', 'daily_cap');
   -- A claim is one update: the second finds nothing.
   update public.password_reset_tokens set used_at = clock_timestamp() where id = token_id and used_at is null;

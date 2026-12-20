@@ -97,7 +97,7 @@ async function session(config, accounts, accountId, businessId) {
   async function http(path, selectedBusiness = businessId) {
     assert.ok(path.startsWith("/api/") && !path.includes("?original=0"), "Only read-only application API probes are supported.");
     const cookies = [...jar].map(([name, value]) => `${name}=${value}`);
-    cookies.push(`ahaa_business=${encodeURIComponent(selectedBusiness)}`);
+    cookies.push(`aaha_business=${encodeURIComponent(selectedBusiness)}`);
     return boundedFetch(ORIGIN + path, { headers: { cookie: cookies.join("; "), origin: ORIGIN } });
   }
   async function workspaceHeader(selectedBusiness) {

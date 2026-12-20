@@ -1,5 +1,5 @@
 -- Run only inside a rolled-back transaction after 202612050002_manage_founding_business.sql.
--- Uses the business with the most records (Ahaa on staging; renamed and suspended inside the transaction), so the
+-- Uses the business with the most records (Aaha on staging; renamed and suspended inside the transaction), so the
 -- delete is proven against real orders, invoices, receipts, catalog and branches.
 do $$
 declare actor uuid; member uuid; target uuid; active_other uuid; blocked boolean; receipts text[]; leftover int;
@@ -14,7 +14,7 @@ begin
   select count(*) into receipt_count from public.purchase_receipts where business_id = target and file_path is not null;
   select count(*) into logs from public.email_log where business_id = target;
 
-  -- The founding business (Ahaa) is suspended and restored like any business.
+  -- The founding business (Aaha) is suspended and restored like any business.
   perform set_config('request.jwt.claim.sub', actor::text, true);
   execute 'set local role authenticated';
   perform public.platform_set_business_access(target, true);

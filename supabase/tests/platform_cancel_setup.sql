@@ -1,14 +1,14 @@
 -- Run only inside a rolled-back transaction after 202611280002_platform_cancel_setup.sql.
 do $$
 declare
-  actor uuid; owner_id uuid; owner_email text; ahaa uuid; invited uuid; assigned uuid; with_record uuid; activated uuid; blocked boolean;
+  actor uuid; owner_id uuid; owner_email text; aaha uuid; invited uuid; assigned uuid; with_record uuid; activated uuid; blocked boolean;
   suffix text := replace(gen_random_uuid()::text, '-', '');
 begin
   select a.user_id into strict actor from public.platform_administrators a join public.profiles p on p.id = a.user_id
     where a.is_active and p.status::text = 'active' limit 1;
   select p.id, p.email into strict owner_id, owner_email from public.profiles p where p.status::text = 'active' and p.email is not null
     and not exists (select 1 from public.platform_administrators a where a.user_id = p.id and a.is_active) limit 1;
-  select id into strict ahaa from public.businesses where slug = 'ahaa';
+  select id into strict aaha from public.businesses where slug in ('aaha','ahaa');
 
   execute 'set local role authenticated';
   perform set_config('request.jwt.claim.sub', actor::text, true);
@@ -75,7 +75,7 @@ begin
   execute 'set local role authenticated';
   perform set_config('request.jwt.claim.sub', actor::text, true);
 
-  -- Activated businesses and Ahaa are refused.
+  -- Activated businesses and Aaha are refused.
   blocked := false;
   begin perform public.platform_delete_business(activated); exception when object_not_in_prerequisite_state then blocked := true; end;
   execute 'reset role';
@@ -83,8 +83,8 @@ begin
   execute 'set local role authenticated';
   perform set_config('request.jwt.claim.sub', actor::text, true);
   blocked := false;
-  begin perform public.platform_delete_business(ahaa); exception when insufficient_privilege then blocked := true; end;
-  if not blocked then raise exception 'Ahaa protection failed'; end if;
+  begin perform public.platform_delete_business(aaha); exception when insufficient_privilege then blocked := true; end;
+  if not blocked then raise exception 'Aaha protection failed'; end if;
 
   perform set_config('request.jwt.claim.sub', owner_id::text, true);
   blocked := false;

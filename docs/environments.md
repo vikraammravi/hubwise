@@ -10,7 +10,7 @@ Two Vercel projects build this repository, kept separate by branch (updated Dece
 
 - `staging.aahastore.com` was removed from the ahaa-central project on November 20, 2026 (user decision). Its DNS record still exists at the registrar (nameservers `*.dns-parking.com`) and now resolves to a Vercel 404; delete it there. The `staging` branch was deleted the same day (it matched `main`); the staging Supabase project remains for previews, the operations console and local development. See `docs/release-process.md` (added via `chore/release-automation`).
 - ahaa-central's Ignored Build Step is a custom command that skips only the `platform` branch: `if [ "$VERCEL_GIT_COMMIT_REF" = "platform" ]; then exit 0; else exit 1; fi`. Superadmin code ships only through `platform`.
-- Without a hosted Ahaa staging site, check Ahaa changes locally against the staging database (or a Vercel preview URL) before promoting `main`.
+- Without a hosted Aaha staging site, check Aaha changes locally against the staging database (or a Vercel preview URL) before promoting `main`.
 
 The three Supabase settings are scoped independently to Production and Preview. Rebuild main with Production settings; do not directly promote a preview build because public variables are embedded at build time. Local development uses staging settings. Private credentials remain in ignored local files.
 

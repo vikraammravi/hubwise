@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EMAIL_TEMPLATES, EMAIL_TEMPLATE_KINDS, emailTemplateProblems, exampleValues, fillTemplate, isEmailTemplateKind, parseEmailTemplate, renderEmail } from "./email-templates";
 
-const brand = { name: "Ahaa", accent: "#f0a020", logoUrl: null };
+const brand = { name: "Aaha", accent: "#f0a020", logoUrl: null };
 const template = { subject: "Hi {business}", heading: "Heading", body: "Line one\nLine two", button: "Open", footer: "" };
 
 describe("checks", () => {
@@ -63,6 +63,6 @@ describe("rendering", () => {
 
   it("shows the business's name in the examples", () => {
     expect(exampleValues("password_reset", "Spice Route")).toEqual({ business: "Spice Route", minutes: "60" });
-    expect(renderEmail(brand, DEFAULT_EMAIL_TEMPLATES.invoice_sent, exampleValues("invoice_sent", "Ahaa"), "#").subject).toBe("Invoice INV-2026-0042 from Ahaa");
+    expect(renderEmail(brand, DEFAULT_EMAIL_TEMPLATES.invoice_sent, exampleValues("invoice_sent", "Aaha"), "#").subject).toBe("Invoice INV-2026-0042 from Aaha");
   });
 });

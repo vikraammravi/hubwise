@@ -1,7 +1,7 @@
 export type BrandPalette = "warm" | "neutral";
 export type LoginBranding = { name: string; accent: string | null; logoUrl: string | null; palette: BrandPalette };
 
-/** "warm" keeps the original Ahaa look; anything else is the neutral theme with the business's own brand. */
+/** "warm" keeps the original Aaha look; anything else is the neutral theme with the business's own brand. */
 export function brandPalette(value: unknown): BrandPalette {
   return value === "warm" ? "warm" : "neutral";
 }

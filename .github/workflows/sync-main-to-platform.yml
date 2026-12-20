@@ -1,5 +1,5 @@
 name: Sync main into platform
-# main = Ahaa business app, platform = operations/superadmin console.
+# main = Aaha business app, platform = operations/superadmin console.
 # Whenever main changes, open (or refresh) a pull request that brings it into
 # platform, so the two branches never drift apart. A person reviews and merges it.
 on:
@@ -40,7 +40,7 @@ jobs:
             --title "Sync main into platform" \
             --body "Automated: platform is ${behind} commit(s) behind main.
 
-          Merge this so the operations console has Ahaa's latest fixes and shared code.
+          Merge this so the operations console has Aaha's latest fixes and shared code.
           - Resolve any conflicts in this pull request (not on main).
           - Database migrations are shared: confirm each new migration in this sync is applied where needed.
           - Merging deploys the operations console (Vercel project operations-platform-admin)."

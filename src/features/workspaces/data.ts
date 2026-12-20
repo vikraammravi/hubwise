@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { BUSINESS_HEADER, businessSelectionCookies, parseWorkspace, selectedBusiness, validBusinessId, WORKSPACE_CHANGED_EVENT } from "./context";
 import { saveBusinessSelection } from "./selection";
+import { canonicalBusinessSlug } from "./business-address";
 import { setDisplayedBusiness } from "./fetch";
 import type { ProfileStatus, UserRole } from "@/lib/supabase/types";
 
@@ -9,7 +10,7 @@ export async function fetchWorkspaceChoices(signal: AbortSignal): Promise<Worksp
   const { error, data } = await supabase.rpc("my_workspaces").abortSignal(signal);
   if (error) throw new Error(error.message);
   if (!Array.isArray(data)) throw new Error("Unable to load your workspaces.");
-  return data as WorkspaceChoice[];
+  return (data as WorkspaceChoice[]).map(choice => ({ ...choice, slug: canonicalBusinessSlug(choice.slug) }));
 }
 export async function chooseWorkspace(id: string, signal?: AbortSignal) {
   if (!validBusinessId(id)) throw new Error("Invalid workspace selection.");

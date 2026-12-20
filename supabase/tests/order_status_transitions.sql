@@ -26,18 +26,18 @@ begin
   update public.orders set status = 'PREPARING' where id = completed_order;
   update public.orders set status = 'READY' where id = completed_order;
   update public.orders set status = 'COMPLETED', pickup_date = current_date where id = completed_order;
-  perform set_config('ahaa_test.location', location::text, true);
-  perform set_config('ahaa_test.product', product::text, true);
-  perform set_config('ahaa_test.completed_order', completed_order::text, true);
+  perform set_config('aaha_test.location', location::text, true);
+  perform set_config('aaha_test.product', product::text, true);
+  perform set_config('aaha_test.completed_order', completed_order::text, true);
 end;
 $$;
 
 set local role authenticated;
 do $$
 declare
-  location uuid := current_setting('ahaa_test.location')::uuid;
-  product uuid := current_setting('ahaa_test.product')::uuid;
-  completed_order uuid := current_setting('ahaa_test.completed_order')::uuid;
+  location uuid := current_setting('aaha_test.location')::uuid;
+  product uuid := current_setting('aaha_test.product')::uuid;
+  completed_order uuid := current_setting('aaha_test.completed_order')::uuid;
   ready_order uuid;
   cancelled_order uuid;
   preparing_order uuid;

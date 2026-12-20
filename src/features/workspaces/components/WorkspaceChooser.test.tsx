@@ -31,6 +31,6 @@ it("retains the chooser without selecting a workspace if access was revoked befo
   render(<WorkspaceChooser />);
   await userEvent.click(await screen.findByRole("button", { name: "Open workspace" }));
   expect(await screen.findByText("Workspace access is unavailable")).toBeVisible();
-  expect(document.cookie).not.toContain("ahaa_business=");
+  expect(document.cookie).not.toContain("aaha_business=");
   expect(router.replace).not.toHaveBeenCalled();
 });
