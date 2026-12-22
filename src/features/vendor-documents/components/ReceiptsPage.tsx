@@ -5,16 +5,19 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/shared/FormField";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { FilterBar } from "@/components/shared/FilterBar";
+import { FilterTabs } from "@/components/shared/FilterTabs";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { ReceiptReview } from "@/features/vendor-documents/components/ReceiptReview";
 import { ReceiptList } from "@/features/vendor-documents/components/ReceiptList";
+import { VendorCombinedView } from "@/features/vendor-documents/components/VendorCombinedView";
 import { ReceiptUploadDialog } from "@/features/vendor-documents/components/ReceiptUploadDialog";
 import { expenseCategories, type PurchaseReceipt, type ReceiptDetails } from "@/features/vendor-documents/domain";
 
 import { receiptApi as api } from "../api";
 export default function ReceiptsPage() {
+  const [view, setView] = useState<"list" | "vendors">("list");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
@@ -55,6 +58,7 @@ export default function ReceiptsPage() {
     const form = new FormData(); files.forEach(file => form.append("file", file)); form.set("model", model);
     const data = await api("/api/receipts", { method: "POST", body: form });
     setError("");
+    setView("list");
     setNotice(data.restored ? "Previously deleted invoice restored. Scan usage is unchanged." : data.duplicate ? "This file already exists in the invoice list." : "Invoice uploaded as a draft. Open Edit to scan and review it.");
     if (page === 0 && !debouncedSearch && !category && !status) {
       if (!rows.some(row => row.id === data.receipt.id)) {
@@ -88,6 +92,8 @@ export default function ReceiptsPage() {
     {pageError && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{pageError}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     {receipt ? <ReceiptReview key={`${receipt.id}-${revision}`} receipt={receipt} busy={busy} onSave={save} onScan={scan} onClose={() => { setReceipt(null); void refresh(); }} /> : <>
+      <FilterTabs tabs={[{ value: "list", label: "All Invoices" }, { value: "vendors", label: "Combined by Vendor" }]} value={view} onChange={setView} />
+      {view === "vendors" ? <VendorCombinedView /> : <>
       <FilterBar columns={3}>
         <FormField label="Search invoices" htmlFor="receipt-search"><Input id="receipt-search" type="search" placeholder="Vendor or invoice number" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} /></FormField>
         <FormField label="Category" htmlFor="receipt-category-filter"><FormSelect id="receipt-category-filter" value={category} onChange={value => { setCategory(value); setPage(0); }} options={[{ value: "", label: "All categories" }, ...expenseCategories.map(value => ({ value, label: value }))]} /></FormField>
@@ -95,6 +101,7 @@ export default function ReceiptsPage() {
       </FilterBar>
       <ReceiptList rows={rows} loading={loading} busy={busy || loading} onEdit={row => { void run(async () => { const data = await api(`/api/receipts/${row.id}`); setReceipt(data.receipt); setRevision(r => r + 1); }); }} onDelete={remove} />
       {(!loading || rows.length > 0) && <Pagination page={page} pageSize={25} count={count} busy={busy || loading} onChange={value => { setPage(value); }} />}
+      </>}
     </>}
   </div>;
 }

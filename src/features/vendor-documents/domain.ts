@@ -84,3 +84,11 @@ export function receiptFilters(params: URLSearchParams) {
   const search = (params.get("search") || "").slice(0, 100).replace(/[^\p{L}\p{N}\s.@/#-]/gu, " ").trim();
   return { category, status, search };
 }
+
+/** The From and To invoice dates to combine; both are needed. */
+export function receiptPeriod(params: URLSearchParams) {
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  if (!realDate(from) || !realDate(to) || from > to) throw new Error("Choose a From Date on or before the To Date.");
+  return { from, to };
+}

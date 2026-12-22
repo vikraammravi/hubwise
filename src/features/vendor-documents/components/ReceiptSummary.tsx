@@ -1,9 +1,8 @@
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatMoney } from "@/lib/format";
+import { ReceiptTotals, receiptMoney } from "@/features/vendor-documents/components/ReceiptTotals";
+import { formatDate } from "@/lib/format";
 import type { PurchaseReceipt } from "@/features/vendor-documents/domain";
-
-export const receiptMoney = (value: number | null, currency: string) => value === null ? "N/A" : currency === "CAD" ? formatMoney(value) : `${currency} ${value.toFixed(2)}`;
 
 /** Read-only details of a vendor invoice, opened inside the list. Changes are made with Edit. */
 export function ReceiptSummary({ receipt }: { receipt: PurchaseReceipt }) {
@@ -18,7 +17,7 @@ export function ReceiptSummary({ receipt }: { receipt: PurchaseReceipt }) {
     </li>)}</ul> : <p className="text-muted-foreground">No items entered yet. Choose Edit to add or scan them.</p>}
     <div className="flex flex-wrap items-end justify-between gap-4">
       <Button asChild variant="outline" className="min-h-11 lg:min-h-9"><a href={`/api/receipts/${receipt.id}?original=1`} target="_blank" rel="noopener noreferrer"><FileText className="size-4" />Open original</a></Button>
-      <dl className="ml-auto w-full max-w-60 space-y-1">{([["Subtotal", details.subtotal], ["Tax", details.tax], ["Total", details.total]] as const).map(([label, value]) => <div key={label} className={`flex justify-between gap-4 ${label === "Total" ? "border-t pt-1 font-semibold" : ""}`}><dt>{label}</dt><dd className="tabular-nums">{money(value)}</dd></div>)}</dl>
+      <ReceiptTotals subtotal={details.subtotal} tax={details.tax} total={details.total} currency={details.currency} />
     </div>
   </div>;
 }

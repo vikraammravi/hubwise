@@ -17,14 +17,14 @@ const focusDay = (calendar: Element | null) => calendar?.querySelector<HTMLEleme
 const LABEL: Record<Edge, string> = { start: "Start Date", end: "End Date" };
 
 /** Start Date and End Date fields for a FilterBar, chosen on a calendar. Both days are included, and either can be left empty. */
-export function DateRangeFilter({ id, value, onChange }: { id: string; value: DateRange; onChange: (value: DateRange) => void }) {
+export function DateRangeFilter({ id, value, onChange, labels = LABEL }: { id: string; value: DateRange; onChange: (value: DateRange) => void; labels?: Record<Edge, string> }) {
   return <>
-    <DateField edge="start" id={id} value={value} onChange={onChange} />
-    <DateField edge="end" id={id} value={value} onChange={onChange} />
+    <DateField edge="start" label={labels.start} id={id} value={value} onChange={onChange} />
+    <DateField edge="end" label={labels.end} id={id} value={value} onChange={onChange} />
   </>;
 }
 
-function DateField({ edge, id, value, onChange }: { edge: Edge; id: string; value: DateRange; onChange: (value: DateRange) => void }) {
+function DateField({ edge, label, id, value, onChange }: { edge: Edge; label: string; id: string; value: DateRange; onChange: (value: DateRange) => void }) {
   // In the phone filter sheet, only a modal calendar can scroll and be closed without closing the sheet too.
   const modal = useCompactLayout();
   const [open, setOpen] = useState(false);
@@ -46,14 +46,14 @@ function DateField({ edge, id, value, onChange }: { edge: Edge; id: string; valu
     setPicking("end");
   }
   return <div className="space-y-1.5">
-    <Label id={`${fieldId}-label`} htmlFor={fieldId}>{LABEL[edge]}</Label>
+    <Label id={`${fieldId}-label`} htmlFor={fieldId}>{label}</Label>
     <Popover modal={modal} open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button id={fieldId} type="button" variant="outline" aria-labelledby={`${fieldId}-label ${fieldId}`} className="h-11 w-full min-w-0 justify-between border-input bg-transparent font-normal text-base lg:h-10 lg:text-sm">
           <span className={cn("truncate", !date && "text-muted-foreground")}>{date ? formatDate(date) : "Any date"}</span><CalendarDays className="size-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent aria-label={`Choose ${LABEL[edge]}`} onOpenAutoFocus={event => {
+      <PopoverContent aria-label={`Choose ${label}`} onOpenAutoFocus={event => {
         event.preventDefault();
         focusDay(event.currentTarget as HTMLElement);
       }}>
