@@ -81,6 +81,22 @@ it("selects every matching completed invoice in one currency, and says what it l
   expect(await tick("P-1")).not.toBeChecked();
 });
 
+it("shows what was bought at each price, separates very different prices, and points out wrong lines", async () => {
+  const items = (description: string, quantity: number, unitPrice: number, amount = quantity * unitPrice) => ({ description, quantity, unitPrice, amount });
+  const rows = [invoice("P-1", "Pitama", 100), invoice("P-2", "Pitama", 50)];
+  rows[0].details.items = [items("Cups", 2, 34.5), items("Soda", 3, 2)];
+  rows[1].details.items = [items("Cups", 2, 38.5), items("Soda", 1, 45), items("Peanut", 4, 85.5, 256.5)];
+  vi.mocked(fetch).mockImplementation(async () => Response.json({ rows, count: 2 }));
+  await search();
+  await userEvent.click(await tick("P-1"));
+  await userEvent.click(await tick("P-2"));
+  await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("2 at CA$34.50, 2 at CA$38.50").closest("tr")).toHaveTextContent("CA$146.00");
+  expect(dialog.getAllByText(/^Listed separately: the prices are very different/)).toHaveLength(2);
+  expect(dialog.getByText(/Quantity × unit price does not match the amount/)).toHaveTextContent("Peanut (invoice P-2)");
+});
+
 it("starts a new selection when the dates or the search change", async () => {
   await search();
   await userEvent.click(await tick("P-1"));

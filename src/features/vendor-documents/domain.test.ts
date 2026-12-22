@@ -26,6 +26,14 @@ it("flags incorrect totals and missing amounts for review", () => {
   expect(receiptWarnings({ ...purchaseReceipt.details, total: 99 })).toContain("Subtotal plus tax does not match the total. Check discounts, tips and other charges.");
   expect(receiptWarnings(emptyReceipt())).toHaveLength(3);
 });
+it("names the items whose quantity and unit price do not make the amount", () => {
+  const warn = (quantity: number | null, unitPrice: number | null, amount: number | null) => receiptWarnings({ ...purchaseReceipt.details, subtotal: null, items: [{ description: "Fine", quantity: 1, unitPrice: 2, amount: 2 }, { description: "Checked", quantity, unitPrice, amount }] });
+  expect(warn(4, 85.5, 256.5)).toEqual(["Quantity × unit price does not match the amount: Item 2. Check against the original."]);
+  const many = Array.from({ length: 7 }, () => ({ description: "Wrong", quantity: 2, unitPrice: 5, amount: 50 }));
+  expect(receiptWarnings({ ...purchaseReceipt.details, subtotal: null, items: many })[0]).toContain("Item 5 and 2 more.");
+  // A unit price rounded to the cent, a return, and unknown numbers are fine.
+  for (const [quantity, unitPrice, amount] of [[1000, 0.01, 13.3], [-1, 5, -5], [1, null, 7], [null, 5, 7]] as const) expect(warn(quantity, unitPrice, amount)).toEqual([]);
+});
 it("warns when an extracted invoice item lacks an amount, but not for an empty item list", () => {
   const incomplete = { ...purchaseReceipt.details, items: [{ description: "Item", quantity: 1, unitPrice: 20, amount: null }] };
   expect(receiptWarnings(incomplete)).toContain("Some item amounts are missing. Check all items against the original.");

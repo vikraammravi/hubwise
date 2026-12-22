@@ -1,12 +1,16 @@
-import { roundReceiptAmount, type PurchaseReceipt } from "./domain";
+import { itemAddsUp, roundReceiptAmount, type PurchaseReceipt } from "./domain";
 
 export type CombinedItem = { key: string; description: string; quantity: number | null; amount: number | null;
-  /** Each different unit price paid, lowest first. */
-  prices: number[] };
+  /** How many were bought at each unit price, lowest first; a missing price comes last. */
+  prices: { price: number | null; quantity: number | null }[];
+  /** Kept apart from the same item at a very different price. */
+  apart: boolean };
 type Totals = { subtotal: number | null; tax: number | null; total: number | null };
 export type CombinedReceipts = Totals & {
   /** Every vendor spelling, the most used first. */
   names: string[]; currency: string; items: CombinedItem[]; withoutItems: number; repeatedNumbers: string[];
+  /** Items whose quantity times unit price is not their amount. */
+  wrongItems: { invoice: string; item: string }[];
 };
 
 // Not "co" or "company": "Pita Co" may not be "Pita".
@@ -54,20 +58,35 @@ export function itemKey(name: string): string {
 /** Letters and digits a scan mistakes for each other: "Ajwaln" for "Ajwain", "41" for "4l". */
 const scanKey = (key: string) => key.replace(/[il]/g, "1").replace(/o/g, "0");
 
-/** The same item becomes one line, whatever each invoice charged for it. A name that only looks like a scan mistake must also match in price. */
+type Item = PurchaseReceipt["details"]["items"][number];
+/** Splits an item where one price is more than double another: probably a case and a single, whose quantities must not be added. */
+function byPriceLevel(rows: Item[]): Item[][] {
+  const levels: Item[][] = [];
+  for (const row of rows.filter(row => row.unitPrice).sort((a, b) => Math.abs(a.unitPrice!) - Math.abs(b.unitPrice!))) {
+    const level = levels.at(-1);
+    if (level && Math.abs(row.unitPrice!) <= 2 * Math.abs(level[0].unitPrice!)) level.push(row); else levels.push([row]);
+  }
+  // Free or unpriced: part of the item when it has one price level, otherwise unknown.
+  const unpriced = rows.filter(row => !row.unitPrice);
+  if (unpriced.length) { if (levels.length === 1) levels[0].push(...unpriced); else levels.push(unpriced); }
+  return levels;
+}
+
+/** The same item becomes one line, listing each price paid. A name that only looks like a scan mistake must also match in price. */
 function combineItems(receipts: PurchaseReceipt[]): CombinedItem[] {
   const items = receipts.flatMap(receipt => receipt.details.items);
-  const lines: [string, typeof items][] = [];
+  const lines: [string, Item[]][] = [];
   // Lines with no name may be anything, so only those at one price are joined.
   for (const [key, same] of groupBy(items, item => itemKey(itemName(item.description)) || `|${item.unitPrice ?? ""}`)) {
     const misread = lines.find(([other, rows]) => scanKey(other) === scanKey(key) && rows.some(row => row.unitPrice !== null && same.some(item => item.unitPrice === row.unitPrice)));
     if (misread) misread[1].push(...same); else lines.push([key, [...same]]);
   }
-  return lines.map(([key, same]) => ({
-    key, description: itemName(same[0].description) || "Item",
-    prices: [...new Set(same.flatMap(item => item.unitPrice ?? []))].sort((a, b) => a - b),
-    quantity: sum(same.map(item => item.quantity)), amount: sum(same.map(item => item.amount)),
-  })).sort((a, b) => a.description.localeCompare(b.description));
+  return lines.flatMap(([key, same]) => byPriceLevel(same).map((rows, level, levels) => ({
+    key: `${key}#${level}`, description: itemName(same[0].description) || "Item", apart: levels.length > 1,
+    quantity: sum(rows.map(item => item.quantity)), amount: sum(rows.map(item => item.amount)),
+    prices: [...groupBy(rows, item => String(item.unitPrice)).values()].map(at => ({ price: at[0].unitPrice, quantity: sum(at.map(item => item.quantity)) }))
+      .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity)),
+  }))).sort((a, b) => a.description.localeCompare(b.description));
 }
 
 /** Invoice numbers that look uploaded twice: used again by the same vendor, or by a joined vendor on the same date. */
@@ -85,6 +104,7 @@ export function combineReceipts(receipts: PurchaseReceipt[]): CombinedReceipts {
     names, currency: receipts[0]?.details.currency ?? "CAD", items: combineItems(receipts),
     withoutItems: receipts.filter(row => !row.details.items.length).length,
     repeatedNumbers: repeatedNumbers(receipts),
+    wrongItems: receipts.flatMap(({ details, file_name }) => details.items.filter(item => !itemAddsUp(item)).map(item => ({ invoice: tidy(details.invoiceNumber) || file_name, item: itemName(item.description) || "Item" }))),
     ...totals(receipts.map(row => row.details)),
   };
 }

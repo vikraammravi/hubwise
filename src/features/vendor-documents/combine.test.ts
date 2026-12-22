@@ -23,7 +23,7 @@ it("adds up invoices and items without rounding drift, naming every vendor spell
     invoice("3", { vendor: "Pitama Foods Inc", subtotal: 0, tax: 0, total: 0, items: [] }),
   ]);
   expect(combined).toMatchObject({ names: ["Pitama Foods Inc", "PITAMA FOODS"], subtotal: 0.3, total: 0.3, withoutItems: 1, repeatedNumbers: [] });
-  expect(combined.items.map(({ description, quantity, prices, amount }) => [description, quantity, prices, amount])).toEqual([["Naan", 6, [5, 6], 31]]);
+  expect(combined.items.map(({ description, quantity, prices, amount }) => [description, quantity, prices, amount])).toEqual([["Naan", 6, [{ price: 5, quantity: 5 }, { price: 6, quantity: 1 }], 31]]);
 });
 
 it("treats the same item as one however the invoice worded it", () => {
@@ -50,6 +50,22 @@ it("joins a misread name only at the same price, and unnamed lines only at one p
   expect(lines(["Ajwain 5lb", 15], ["Ajwaln 5lb", 15], ["Milk 41 (Bag)", 9.25], ["Milk 4l (Bag)", 9.25])).toEqual([["Ajwain 5lb", 2], ["Milk 41 (Bag)", 2]]);
   expect(lines(["Coke 2L", 3], ["Coke 21", 40])).toHaveLength(2);
   expect(lines(["", 3], ["---", 3], ["", 8])).toEqual([["Item", 2], ["Item", 1]]);
+});
+
+it("keeps one name apart when a price is more than double another", () => {
+  const lines = (...rows: [number | null, number | null][]) => combineReceipts([invoice("1", { items: rows.map(([quantity, unitPrice]) => ({ description: "Goli Soda", quantity, unitPrice, amount: 1 })) })]).items
+    .map(({ quantity, prices, apart }) => [quantity, prices.map(at => at.price), apart]);
+  expect(lines([3, 2], [1, 45])).toEqual([[3, [2], true], [1, [45], true]]);
+  expect(lines([1, 10], [2, 20], [1, 15])).toEqual([[4, [10, 15, 20], false]]);
+  // Free, unpriced and returned items belong to the item while it has one price level.
+  expect(lines([1, 10], [1, null], [1, 0], [-1, 10])).toEqual([[2, [0, 10, null], false]]);
+  expect(lines([1, 2], [1, 45], [1, null])).toEqual([[1, [2], true], [1, [45], true], [1, [null], true]]);
+  expect(lines([1, null])).toEqual([[1, [null], false]]);
+});
+
+it("names items whose quantity and price do not make the amount", () => {
+  const combined = combineReceipts([invoice("A-1", { items: [{ description: "Peanut Sold as: EACH", quantity: 4, unitPrice: 85.5, amount: 256.5 }, { description: "Rice", quantity: 2, unitPrice: 18, amount: 36 }] })]);
+  expect(combined.wrongItems).toEqual([{ invoice: "A-1", item: "Peanut" }]);
 });
 
 it("never shows a partial sum", () => {

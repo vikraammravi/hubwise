@@ -53,6 +53,13 @@ export function realDate(value: string) {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+/** The first few, then how many more, so a long warning stays readable. */
+export const firstFew = (names: string[], separator = ", ") => names.slice(0, 5).join(separator) + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+/** Quantity times unit price is the amount, allowing for a unit price that was rounded to the cent. Unknown numbers are not judged. */
+export function itemAddsUp({ quantity, unitPrice, amount }: ReceiptDetails["items"][number]): boolean {
+  if (quantity === null || unitPrice === null || amount === null) return true;
+  return Math.abs(quantity * unitPrice - amount) <= 0.02 + Math.abs(quantity) * 0.005;
+}
 export function receiptWarnings(details: ReceiptDetails): string[] {
   const warnings: string[] = [];
   if (!details.vendor.trim()) warnings.push("Enter the vendor.");
@@ -63,6 +70,8 @@ export function receiptWarnings(details: ReceiptDetails): string[] {
     if (details.items.some(item => item.amount === null)) warnings.push("Some item amounts are missing. Check all items against the original.");
     else if (Math.abs(details.items.reduce((sum, item) => sum + (item.amount ?? 0), 0) - details.subtotal) > 0.02) warnings.push("Item amounts do not match the subtotal. Check missing items and discounts.");
   }
+  const wrong = details.items.flatMap((item, index) => itemAddsUp(item) ? [] : [`Item ${index + 1}`]);
+  if (wrong.length) warnings.push(`Quantity × unit price does not match the amount: ${firstFew(wrong)}. Check against the original.`);
   return warnings;
 }
 export function validReceiptDetails(value: unknown): value is ReceiptDetails {
