@@ -12,7 +12,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ReceiptReview } from "@/features/vendor-documents/components/ReceiptReview";
 import { ReceiptList } from "@/features/vendor-documents/components/ReceiptList";
 import { CombinedPreviewDialog } from "@/features/vendor-documents/components/CombinedPreviewDialog";
-import { SelectionBar } from "@/features/vendor-documents/components/SelectionBar";
+import { SelectionBar, SelectionHint } from "@/features/vendor-documents/components/SelectionBar";
 import { receiptMoney } from "@/features/vendor-documents/components/ReceiptTotals";
 import { combineReceipts } from "@/features/vendor-documents/combine";
 import { useReceiptSelection } from "@/features/vendor-documents/useReceiptSelection";
@@ -98,22 +98,25 @@ export default function ReceiptsPage() {
     try { await api(`/api/receipts/${receipt!.id}`, { method: "POST" }); selection.clear(); setReceipt(r => r ? { ...r, scan_status: "RUNNING" } : r); }
     catch (e) { throw e; }
   }
-  return <div className="max-w-[1400px] mx-auto min-w-0 space-y-5">
+  const combining = searched && count > 0;
+  return <div className="mx-auto flex min-w-0 max-w-[1400px] flex-col gap-5">
     <PageHeader title="Vendor Invoices" subtitle="10 AI scans per user per day · shared monthly limit · 4 MB per file." actions={!receipt && <ReceiptUploadDialog onUpload={upload} />} />
     {pageError && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{pageError}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     {receipt ? <ReceiptReview key={`${receipt.id}-${revision}`} receipt={receipt} busy={busy} onSave={save} onScan={scan} onClose={() => { setReceipt(null); void refresh(); }} /> : <>
+      {/* On phones the bar and the filters stay at the top together; on desktop only the bar does. */}
+      <div className={combining ? "sticky top-14 z-20 bg-background pt-2 lg:contents" : "contents"}>
+      {combining ? <SelectionBar count={selection.receipts.length} total={receiptMoney(combineReceipts(selection.receipts).total, selection.receipts[0]?.details.currency ?? "CAD")} note={selection.leftOut} disabled={busy || loading} selecting={selection.selecting}
+        onSelectAll={() => void run(selection.selectAll)} onClear={selection.clear} onPreview={() => setPreviewing(true)} /> : <SelectionHint />}
       <FilterBar columns={3} className="xl:grid-cols-[minmax(0,1fr)_repeat(4,minmax(0,170px))]">
         <FormField label="Search invoices" htmlFor="receipt-search"><Input id="receipt-search" type="search" placeholder="Vendor or invoice number" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} /></FormField>
         <DateRangeFilter id="receipt-date" labels={{ start: "From Date", end: "To Date" }} value={dates} onChange={value => { setDates(value); setPage(0); }} />
         <FormField label="Category" htmlFor="receipt-category-filter"><FormSelect id="receipt-category-filter" value={category} onChange={value => { setCategory(value); setPage(0); }} options={[{ value: "", label: "All categories" }, ...expenseCategories.map(value => ({ value, label: value }))]} /></FormField>
         <FormField label="Status" htmlFor="receipt-status-filter"><FormSelect id="receipt-status-filter" value={status} onChange={value => { setStatus(value); setPage(0); }} options={[{ value: "", label: "All statuses" }, { value: "DRAFT", label: "Draft" }, { value: "SAVED", label: "Completed" }]} /></FormField>
       </FilterBar>
-      {!searched && count > 0 && <p className="text-sm text-muted-foreground">To combine invoices, search for a vendor, then tick the ones you want and choose Preview.</p>}
+      </div>
       <ReceiptList rows={rows} loading={loading} busy={busy || loading} selection={searched ? selection : undefined} onEdit={row => { void run(async () => { const data = await api(`/api/receipts/${row.id}`); setReceipt(data.receipt); setRevision(r => r + 1); }); }} onDelete={remove} />
       {(!loading || rows.length > 0) && <Pagination page={page} pageSize={25} count={count} busy={busy || loading} onChange={value => { setPage(value); }} />}
-      {searched && count > 0 && <SelectionBar count={selection.receipts.length} total={receiptMoney(combineReceipts(selection.receipts).total, selection.receipts[0]?.details.currency ?? "CAD")} note={selection.leftOut} disabled={busy || loading} selecting={selection.selecting}
-        onSelectAll={() => void run(selection.selectAll)} onClear={selection.clear} onPreview={() => setPreviewing(true)} />}
       {previewing && selection.receipts.length > 0 && <CombinedPreviewDialog receipts={selection.receipts} onClose={() => setPreviewing(false)} />}
     </>}
   </div>;

@@ -38,6 +38,8 @@ it("offers tick boxes and Preview only while searching", async () => {
   await userEvent.type(screen.getByLabelText("Search invoices"), "pitama");
   await tick("P-1");
   expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+  // Above the filters, not under the list.
+  expect(screen.getByRole("group", { name: "Selected invoices" }).compareDocumentPosition(screen.getByLabelText("Search invoices")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await userEvent.clear(screen.getByLabelText("Search invoices"));
   await waitFor(() => expect(screen.queryByRole("checkbox")).not.toBeInTheDocument());
 });
