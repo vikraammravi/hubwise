@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { addDays, addMonths, businessDateKey, monthWeeks } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
@@ -20,9 +20,9 @@ const KEY_MOVES: Record<string, (date: string) => string> = {
   PageDown: date => addMonths(date, 1),
 };
 
-/** One month at a time, with the days from `start` to `end` highlighted. Days before `min` cannot be picked. */
-export function RangeCalendar({ start, end, openAt, min, onPick }: {
-  start: string; end: string; openAt?: string; min?: string; onPick: (date: string) => void;
+/** One month at a time, with the days from `start` to `end` highlighted. Days before `min` or after `max` cannot be picked. */
+export function RangeCalendar({ start, end, openAt, min, max, onPick }: {
+  start: string; end: string; openAt?: string; min?: string; max?: string; onPick: (date: string) => void;
 }) {
   const today = businessDateKey(new Date());
   // The day that Tab reaches; its month is the one shown.
@@ -43,17 +43,20 @@ export function RangeCalendar({ start, end, openAt, min, onPick }: {
     movedByKey.current = true;
     setActive(next);
   }
+  const isBlocked = (date: string) => (!!min && date < min) || (!!max && date > max);
   function pick(date: string) {
-    if (min && date < min) return;
+    if (isBlocked(date)) return;
     setActive(date);
     onPick(date);
   }
+  const turn = (label: string, months: number, Icon: typeof ChevronLeft) =>
+    <Button variant="ghost" size="icon" className="size-11 lg:size-8" aria-label={label} onClick={() => setActive(addMonths(active, months))}><Icon className="size-4" /></Button>;
   const month = text(active, { month: "long", year: "numeric" });
   return <div>
     <div className="flex items-center justify-between">
-      <Button variant="ghost" size="icon" className="size-11 lg:size-9" aria-label="Previous month" onClick={() => setActive(addMonths(active, -1))}><ChevronLeft className="size-4" /></Button>
-      <p aria-live="polite" className="font-medium">{month}</p>
-      <Button variant="ghost" size="icon" className="size-11 lg:size-9" aria-label="Next month" onClick={() => setActive(addMonths(active, 1))}><ChevronRight className="size-4" /></Button>
+      <div className="flex">{turn("Previous year", -12, ChevronsLeft)}{turn("Previous month", -1, ChevronLeft)}</div>
+      <p aria-live="polite" className="whitespace-nowrap font-medium">{month}</p>
+      <div className="flex">{turn("Next month", 1, ChevronRight)}{turn("Next year", 12, ChevronsRight)}</div>
     </div>
     {/* Room for six weeks, so the buttons below stay in place from month to month. */}
     <div className="min-h-[300px] lg:min-h-[244px]">
@@ -63,7 +66,7 @@ export function RangeCalendar({ start, end, openAt, min, onPick }: {
           if (!date) return <td key={column} />;
           const edge = date === start || date === end;
           const inside = !!start && !!end && date >= start && date <= end;
-          const blocked = !!min && date < min;
+          const blocked = isBlocked(date);
           return <td key={column} role="gridcell" aria-selected={edge || inside} className={cn("p-0", inside && "bg-accent", inside && date === start && "rounded-l-lg", inside && date === end && "rounded-r-lg")}>
             <button type="button" tabIndex={date === active ? 0 : -1} aria-disabled={blocked || undefined} aria-pressed={edge || inside} aria-current={date === today ? "date" : undefined}
               aria-label={text(date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} onClick={() => pick(date)}

@@ -1,3 +1,4 @@
+import { chooseDate } from "@tests/mocks/calendar";
 import { cateringEvent as event, deliveryCateringEvent } from "@tests/mocks/fixtures";
 import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -40,7 +41,8 @@ it("creates a delivery booking and resets the next booking to pickup",async()=>{
   await userEvent.type(screen.getByLabelText(/Customer Name/),deliveryCateringEvent.customer_name);
   await userEvent.type(screen.getByLabelText(/Customer Phone/),deliveryCateringEvent.customer_phone);
   await userEvent.type(screen.getByLabelText(/Guest Count/),"20");
-  await userEvent.type(screen.getByLabelText(/Event Date/),"2026-11-05");
+  chooseDate(/Event Date/,"2026-11-05");
+  expect(screen.getByLabelText(/Event Date/)).toHaveTextContent("Nov 5, 2026");
   await userEvent.type(screen.getByLabelText(/Total \(CA\$/),"100");
   await userEvent.selectOptions(screen.getByLabelText(/Pickup or Delivery/),"DELIVERY");
   await userEvent.type(screen.getByLabelText(/Delivery Address/),deliveryCateringEvent.delivery_address!);

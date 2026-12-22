@@ -1,5 +1,6 @@
+import { chooseDate } from "@tests/mocks/calendar";
 import { expect,it } from "vitest";
-import { fireEvent,render,screen,waitFor,within } from "@testing-library/react";
+import { render,screen,waitFor,within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import EmployeeCateringPage from "./page";
 import { db,queryResult } from "@tests/mocks/supabase";
@@ -29,7 +30,7 @@ it("a saved employee booking becomes visible even when the page was filtered to 
   await userEvent.click(screen.getByRole("button",{name:"Add Event"}));const dialog=within(screen.getByRole("dialog"));
   await userEvent.type(dialog.getByLabelText(/Customer Name/),cateringEvent.customer_name);
   await userEvent.type(dialog.getByLabelText(/Customer Phone/),cateringEvent.customer_phone);
-  fireEvent.change(dialog.getByLabelText(/Event Date/),{target:{value:"2020-11-01"}});
+  chooseDate(/Event Date/,"2020-11-01");
   await userEvent.type(dialog.getByLabelText(/Guest Count/),"20");await userEvent.type(dialog.getByLabelText(/Total \(CA/),"100");
   await userEvent.click(dialog.getByRole("button",{name:"Create Event"}));
   await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

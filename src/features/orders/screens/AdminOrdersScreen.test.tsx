@@ -1,3 +1,4 @@
+import { chooseDate } from "@tests/mocks/calendar";
 import { expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,7 +37,7 @@ it("filters branch orders by branch and date before pagination",async()=>{
   render(<AdminOrders/>);await screen.findByRole("option",{name:branch.name});
   await userEvent.selectOptions(screen.getByLabelText("Branch"),branch.id);
   await waitFor(()=>expect(query.eq).toHaveBeenCalledWith("location_id",branch.id));
-  fireEvent.change(screen.getByLabelText("Order Date"),{target:{value:"2026-10-01"}});
+  chooseDate("Order Date","2026-10-01");
   await waitFor(()=>expect(query.gte).toHaveBeenCalledWith("order_date","2026-10-01"));
   expect(query.lte).toHaveBeenCalledWith("order_date","2026-10-01");
   expect(screen.queryByLabelText("To Date")).not.toBeInTheDocument();

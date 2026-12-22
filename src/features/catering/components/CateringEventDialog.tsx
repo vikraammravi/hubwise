@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/shared/DatePicker";
 import { ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,15 +139,7 @@ export function CateringEventDialog({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <FormField label="Event Date" htmlFor="cx-date" required>
-          <Input
-            id="cx-date"
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            required
-          />
-        </FormField>
+        <DatePicker id="cx-date" label="Event Date" value={eventDate} onChange={setEventDate} required className="h-8 md:text-sm lg:h-8" />
         <FormField label="Event Time" htmlFor="cx-time" required>
           <Input
             id="cx-time"

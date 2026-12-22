@@ -21,7 +21,7 @@ export function FormField({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={htmlFor}>
+      <Label id={htmlFor && `${htmlFor}-label`} htmlFor={htmlFor}>
         {label}
         {required && <span className="text-[#DC2626] ml-0.5">*</span>}
       </Label>

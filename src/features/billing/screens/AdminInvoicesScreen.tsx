@@ -1,10 +1,10 @@
 "use client";
+import { DateRangeFilter } from "@/components/shared/DateRangeFilter";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { FormSelect } from "@/components/shared/FormSelect";
 
 import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -67,8 +67,7 @@ export default function AdminInvoicesPage() {
     <PageHeader title="Invoices" subtitle="Review individual orders, combine them into an invoice, then view and send it." />
     {(error || locations.error || actionError) && <Banner tone="danger">{error || locations.error || actionError}</Banner>}
     <FilterBar columns={4}>
-      <div className="space-y-1.5"><Label htmlFor="invoice-start">From Date</Label><Input id="invoice-start" type="date" max={endDate || undefined} value={startDate} disabled={selecting||creating} onChange={(event) => { setStartDate(event.target.value); setPage(0);setSelected({}); }} /></div>
-      <div className="space-y-1.5"><Label htmlFor="invoice-end">To Date</Label><Input id="invoice-end" type="date" min={startDate || undefined} value={endDate} disabled={selecting||creating} onChange={(event) => { setEndDate(event.target.value); setPage(0);setSelected({}); }} /></div>
+      <DateRangeFilter id="invoice-date" labels={{ start: "From Date", end: "To Date" }} value={{ start: startDate, end: endDate }} disabled={selecting||creating} onChange={({ start, end }) => { setStartDate(start); setEndDate(end); setPage(0);setSelected({}); }} />
       <div className="space-y-1.5"><Label htmlFor="invoice-branch">Branch</Label><FormSelect disabled={selecting||creating} id="invoice-branch" value={branchId} onChange={value=>{setBranchId(value);setPage(0);setSelected({});}} options={[{value:"",label:"All branches"},...branches.map(branch=>({value:branch.id,label:branch.name}))]}/></div>
       <Button variant="outline" disabled={selecting||creating} onClick={() => { setStartDate(""); setEndDate(""); setBranchId("");  setPage(0);setSelected({}); }}>Clear Filters</Button>
     </FilterBar>

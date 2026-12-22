@@ -1,3 +1,4 @@
+import { chooseDate } from "@tests/mocks/calendar";
 import { expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,8 +28,8 @@ it.each([false, true])("submits the selected pickup date for admin and branch (a
   render(<OrderDetail orderId={order.id} canEdit={canEdit}/>);
   await userEvent.click(await screen.findByRole("button", {name:"Review Pickup"}));
   const dialog = within(screen.getByRole("dialog"));
-  await userEvent.clear(dialog.getByLabelText("Pickup Date"));
-  await userEvent.type(dialog.getByLabelText("Pickup Date"), "2026-10-01");
+  chooseDate("Pickup Date", "2026-10-01");
+  expect(dialog.getByLabelText("Pickup Date")).toHaveTextContent("Oct 1, 2026");
   await userEvent.click(dialog.getByRole("button", {name:"Confirm Pickup"}));
   expect(db.rpc).toHaveBeenCalledWith("submit_pickup_with_date", expect.objectContaining({p_pickup_date:"2026-10-01"}));
 });

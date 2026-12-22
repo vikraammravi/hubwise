@@ -1,3 +1,4 @@
+import { chooseDates } from "@tests/mocks/calendar";
 import { expect, it } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,7 +31,7 @@ it.each([390,820])("invoice cards separate selection from opening and combine fr
 
 it("select all and combine creates one invoice for completed uncombined orders",async()=>{
   const ordersQuery=queryResult([{...order,locations:branch,pickup_requests:[]}],null,1);db.from.mockImplementation(table=>table==="locations"?queryResult([branch]):ordersQuery);db.rpc.mockReturnValue(queryResult("invoice"));render(<AdminInvoices/>);await screen.findByText("INV-12");expect(ordersQuery.eq).toHaveBeenCalledWith("status","COMPLETED");expect(ordersQuery.not).not.toHaveBeenCalled();
-  await userEvent.type(screen.getByLabelText("From Date"),"2026-10-01");await userEvent.type(screen.getByLabelText("To Date"),"2026-10-12");await userEvent.selectOptions(screen.getByLabelText("Branch"),branch.id);await userEvent.click(screen.getByRole("button",{name:"Select All Eligible Invoices"}));await waitFor(()=>expect(screen.getByRole("checkbox",{name:"Select order 12"})).toBeChecked());await userEvent.click(screen.getByRole("button",{name:"Combine Invoices (1 selected)"}));
+  chooseDates("2026-10-01","2026-10-12","From Date");await userEvent.selectOptions(screen.getByLabelText("Branch"),branch.id);await userEvent.click(screen.getByRole("button",{name:"Select All Eligible Invoices"}));await waitFor(()=>expect(screen.getByRole("checkbox",{name:"Select order 12"})).toBeChecked());await userEvent.click(screen.getByRole("button",{name:"Combine Invoices (1 selected)"}));
   const preview=await screen.findByRole("dialog",{name:"Review combined invoice"});
   expect(within(preview).getByText("1 order selected")).toBeVisible();
   expect(db.rpc).not.toHaveBeenCalledWith("create_weekly_invoice_checked",expect.anything());

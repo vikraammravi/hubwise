@@ -1,5 +1,6 @@
+import { chooseDate } from "@tests/mocks/calendar";
 import { expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Catering from "./page";
 import { db, queryResult } from "@tests/mocks/supabase";
@@ -17,7 +18,7 @@ it("admin catering is scoped to central kitchen and creates bookings there",asyn
   const dialog=within(screen.getByRole("dialog"));
   await userEvent.type(dialog.getByLabelText(/Customer Name/),cateringEvent.customer_name);
   await userEvent.type(dialog.getByLabelText(/Customer Phone/),cateringEvent.customer_phone);
-  fireEvent.change(dialog.getByLabelText(/Event Date/),{target:{value:"2026-11-01"}});
+  chooseDate(/Event Date/,"2026-11-01");
   await userEvent.type(dialog.getByLabelText(/Guest Count/),String(cateringEvent.guest_count));
   await userEvent.type(dialog.getByLabelText(/Total \(CA/),String(cateringEvent.total_amount));
   await userEvent.click(dialog.getByRole("button",{name:"Create Event"}));

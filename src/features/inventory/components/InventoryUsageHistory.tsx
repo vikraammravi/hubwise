@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeFilter } from "@/components/shared/DateRangeFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Banner } from "@/components/shared/Banner";
 import { DataTable, type Column } from "@/components/shared/DataTable";
@@ -42,8 +43,7 @@ export function InventoryUsageHistory({ refreshToken = 0 }: { refreshToken?: num
     <p className="text-sm text-muted-foreground">Daily usage from the latest saved inventory update for each date. Earlier updates remain in Update History. N/A means usage was not recorded.</p>
     <FilterBar columns={3}>
       <div className="min-w-0 space-y-1.5"><Label htmlFor="usage-search">Search Item</Label><Input id="usage-search" type="search" placeholder="Search item name" maxLength={200} value={search} className="h-11 lg:h-10" onChange={event => { setSearch(event.target.value); setPage(0); }} /></div>
-      <div className="min-w-0 space-y-1.5"><Label htmlFor="usage-from">From Date</Label><Input id="usage-from" type="date" value={fromDate} max={toDate || undefined} className="h-11 lg:h-10 max-w-full" onChange={event => { setFromDate(event.target.value); setPage(0); }} /></div>
-      <div className="min-w-0 space-y-1.5"><Label htmlFor="usage-to">To Date</Label><Input id="usage-to" type="date" value={toDate} min={fromDate || undefined} className="h-11 lg:h-10 max-w-full" onChange={event => { setToDate(event.target.value); setPage(0); }} /></div>
+      <DateRangeFilter id="usage-date" labels={{ start: "From Date", end: "To Date" }} value={{ start: fromDate, end: toDate }} onChange={({ start, end }) => { setFromDate(start); setToDate(end); setPage(0); }} />
     </FilterBar>
     {invalidRange && <Banner tone="danger">From Date must be on or before To Date.</Banner>}
     {error && !invalidRange && <Banner tone="danger">{error}</Banner>}

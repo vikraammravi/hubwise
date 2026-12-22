@@ -1,4 +1,5 @@
 "use client";
+import { DatePicker } from "@/components/shared/DatePicker";
 import { useState } from "react";
 import { ArrowLeft, Pencil, Eye, RefreshCw, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,11 +52,11 @@ export function ReceiptReview({ receipt, busy, onSave, onScan, onClose }: {
         {receipt.scan_status === "FAILED" && <p role="alert" className="text-sm text-destructive">Scanning failed. Try again or enter the details manually.</p>}
         {receipt.warnings?.filter(warning => warning.startsWith("Multiple sections detected.") || warning.startsWith("Items recovered from the invoice table.")).map(warning => <p role="status" key={warning} className="rounded-lg border p-3 text-sm">{warning}</p>)}
         {readOnly && <p className="text-sm text-muted-foreground">Completed invoice. Select Edit to make changes or rescan the original.</p>}
-        <fieldset disabled={locked || readOnly} className={`space-y-4 ${readOnly ? "[&_input:disabled]:opacity-100 [&_select:disabled]:opacity-100" : "disabled:opacity-60"}`}>
+        <fieldset disabled={locked || readOnly} className={`space-y-4 ${readOnly ? "[&_[data-date-box]:disabled]:opacity-100 [&_input:disabled]:opacity-100 [&_select:disabled]:opacity-100" : "disabled:opacity-60"}`}>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label="Vendor" htmlFor="receipt-vendor" required><Input id="receipt-vendor" value={details.vendor} maxLength={300} onChange={e => set("vendor", e.target.value)} /></FormField>
             <FormField label="Invoice / receipt number" htmlFor="receipt-number"><Input id="receipt-number" value={details.invoiceNumber} maxLength={300} onChange={e => set("invoiceNumber", e.target.value)} /></FormField>
-            <FormField label="Date" htmlFor="receipt-date" required><Input id="receipt-date" type="date" value={details.date} onChange={e => set("date", e.target.value)} /></FormField>
+            <DatePicker id="receipt-date" label="Date" value={details.date} onChange={value => set("date", value)} required />
             <FormField label="Category" htmlFor="receipt-category"><FormSelect id="receipt-category" options={expenseCategories} value={category} onChange={v => { setCategory(v); setReviewed(false); }} /></FormField>
           </div>
           <div className="flex items-center justify-between gap-2"><h3 className="font-medium">Items ({details.items.length})</h3>{!readOnly && <Button type="button" size="sm" variant="outline" disabled={details.items.length >= 300} onClick={() => { setReviewed(false); setDetails(d => ({ ...d, items: [...d.items, { description: "", quantity: null, unitPrice: null, amount: null }] })); }}><Plus className="size-4" />Add item</Button>}</div>

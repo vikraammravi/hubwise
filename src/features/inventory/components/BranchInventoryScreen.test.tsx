@@ -1,5 +1,7 @@
+import { chooseDate } from "@tests/mocks/calendar";
+import { formatDate } from "@/lib/format";
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BranchInventoryScreen } from "@/features/inventory/components/BranchInventoryScreen";
 import { db, queryResult } from "@tests/mocks/supabase";
@@ -18,14 +20,14 @@ it("tablet inventory uses cards and retains the bottom save controls",async()=>{
 it("history starts with a compact empty date filter independent of the inventory date",async()=>{
   db.rpc.mockReturnValue(queryResult(workspace));render(<BranchInventoryScreen/>);
   await screen.findByText("Oshawa");
-  expect(screen.getByLabelText("Inventory date")).toHaveValue(workspace.today);
+  expect(screen.getByLabelText("Inventory date")).toHaveTextContent(formatDate(workspace.today));
   await userEvent.click(screen.getByRole("button",{name:"Update History"}));
-  expect(screen.getByLabelText("Inventory date")).toHaveValue("");
+  expect(screen.getByLabelText("Inventory date")).toHaveTextContent("Any date");
   expect(screen.getByLabelText("Inventory date").parentElement?.parentElement).toHaveClass("max-w-[200px]");
-  fireEvent.change(screen.getByLabelText("Inventory date"),{target:{value:"2026-10-10"}});
+  chooseDate("Inventory date","2026-10-10");
   await waitFor(()=>expect(db.rpc).toHaveBeenCalledWith("branch_inventory_workspace",expect.objectContaining({p_count_date:"2026-10-10"})));
   await userEvent.click(screen.getByRole("button",{name:"Inventory"}));
-  expect(screen.getByLabelText("Inventory date")).toHaveValue(workspace.today);
+  expect(screen.getByLabelText("Inventory date")).toHaveTextContent(formatDate(workspace.today));
 });
 
 it("mobile cards preserve hidden edits and save every item from the bottom action bar",async()=>{
@@ -106,7 +108,6 @@ it("inventory conflicts keep edits and date navigation requires confirmation",as
   await userEvent.click(screen.getByRole("button",{name:"Save Inventory"}));
   expect(await screen.findByText(/Received stock changed/)).toBeVisible();expect(closing).toHaveValue(9);
 
-  const date=screen.getByLabelText("Inventory date");
-  fireEvent.change(date,{target:{value:"2026-10-10"}});
-  expect(screen.getByRole("dialog",{name:"Unsaved changes"})).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"Keep Editing"}));expect(closing).toBeVisible();
+  chooseDate("Inventory date","2026-10-10");
+  expect(await screen.findByRole("dialog",{name:"Unsaved changes"})).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"Keep Editing"}));expect(closing).toBeVisible();
 });

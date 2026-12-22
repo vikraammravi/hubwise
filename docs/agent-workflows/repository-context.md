@@ -79,6 +79,11 @@ The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-onl
 - `useReceiptSelection` ties a selection to its filters, so invoices out of sight are never counted. Select All uses `GET /api/receipts/matching`, which needs a search and returns every match or an error, never a partial list.
 - `combine.ts`: amounts in different currencies are never added, and a missing amount makes that sum N/A. Search matches any spacing, because stored names may hold a line break.
 
+## Date boxes — December 21, 2026
+
+- Every date is chosen with `DatePicker` (one date) or `DateRangeFilter` (From/To), both built on `DateBox` in `src/components/shared/DatePicker.tsx`. Dates read "Nov 1, 2026" everywhere. Do not use `type="date"`: it follows each browser's language.
+- An empty filter reads "Any date"; an empty form date reads "Choose a date". Tests pick dates with `tests/mocks/calendar.ts`.
+
 ## Aaha's name and id — December 20, 2026
 
 The first business was stored as "Ahaa" with the id `ahaa`; it is now "Aaha" with the id `aaha`, matching its address /aaha. Until the compatibility period ends, both spellings work:

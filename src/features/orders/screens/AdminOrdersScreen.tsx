@@ -1,4 +1,5 @@
 "use client";
+import { DatePicker } from "@/components/shared/DatePicker";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { CardActions } from "@/components/shared/CardActions";
 
@@ -23,7 +24,6 @@ import { lastPage, PAGE_SIZE } from "@/lib/pagination";
 import { type OrderPickupRequest, type OrderWithLocation } from "@/features/orders/admin-data";
 import { FormSelect } from "@/components/shared/FormSelect";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
 import { useAsyncData } from "@/lib/useAsyncData";
 import { Pagination } from "@/components/shared/Pagination";
 import { formatMoney, formatDate, POLL_INTERVAL } from "@/lib/format";
@@ -170,7 +170,7 @@ export default function AdminOrdersPage() {
       <FilterBar columns={3}>
         <div className="space-y-1.5"><Label htmlFor="orders-branch">Branch</Label><FormSelect id="orders-branch" value={branchId} onChange={value=>{setBranchId(value);setPage(0);}} options={[{value:"",label:"All branches"},...(branches.data??[]).filter(branch=>!branch.is_central).map(branch=>({value:branch.id,label:branch.name}))]}/></div>
         <div className="space-y-1.5"><Label htmlFor="orders-status">Status</Label><FormSelect<OrderFilters["status"]> id="orders-status" value={status} onChange={value=>{setStatus(value);setPage(0);}} options={STATUS_FILTERS}/></div>
-        <div className="space-y-1.5"><Label htmlFor="orders-date">Order Date</Label><Input id="orders-date" type="date" className="h-10" value={date} onChange={event=>{setDate(event.target.value);setPage(0);}}/></div>
+        <DatePicker id="orders-date" label="Order Date" value={date} clearable onChange={value=>{setDate(value);setPage(0);}}/>
       </FilterBar>
       {compact?<RecordCards data={rows} loading={loading} rowKey={row=>row.id} emptyTitle="No branch orders yet">{row=><>
         <div className="flex items-start justify-between gap-2"><div><h3 className="font-medium">Order #{row.order_number}</h3><p className="text-sm break-words">{row.locations?.name??"—"}</p></div><OrderStatusBadges order={row}/></div>
