@@ -1,10 +1,10 @@
 import "server-only";
 import { businessEndpoint } from "../http";
 import { GET as list, POST as upload } from "./collection";
-import { GET as period } from "./period";
+import { GET as matching } from "./matching";
 import { GET as read, POST as rescan, PATCH as save, DELETE as remove } from "./document";
 export const listReceipts = businessEndpoint(list);
-export const listPeriodReceipts = businessEndpoint(period);
+export const listMatchingReceipts = businessEndpoint(matching);
 export const uploadReceipt = businessEndpoint(upload);
 export const readReceipt = businessEndpoint(read);
 export const rescanReceipt = businessEndpoint(rescan);

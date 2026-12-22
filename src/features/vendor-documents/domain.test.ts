@@ -39,7 +39,10 @@ it("rejects malformed payloads, huge values and nonfinite amounts", () => {
 });
 
 it("validates invoice filters and strips query operators from searches", () => {
- expect(receiptFilters(new URLSearchParams({ category: "Miscellaneous", status: "SAVED", search: "Costco,(status.eq.DRAFT)%" }))).toEqual({ category: "Miscellaneous", status: "SAVED", search: "Costco  status.eq.DRAFT" });
+ expect(receiptFilters(new URLSearchParams({ category: "Miscellaneous", status: "SAVED", search: "Costco,(status.eq.DRAFT)%" }))).toEqual({ category: "Miscellaneous", status: "SAVED", search: "Costco  status.eq.DRAFT", from: "", to: "" });
+ expect(receiptFilters(new URLSearchParams("from=2026-11-01&to=2026-11-01"))).toMatchObject({ from: "2026-11-01", to: "2026-11-01" });
+ expect(receiptFilters(new URLSearchParams("from=2026-11-01"))).toMatchObject({ from: "2026-11-01", to: "" });
+ for (const query of ["from=2026-02-30", "to=soon", "from=2026-11-02&to=2026-11-01"]) expect(() => receiptFilters(new URLSearchParams(query))).toThrow("Choose a From Date");
  expect(() => receiptFilters(new URLSearchParams({ status: "INVALID" }))).toThrow("Invalid invoice status");
  expect(() => receiptFilters(new URLSearchParams({ category: "Other" }))).toThrow("Invalid invoice category");
 });

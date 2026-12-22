@@ -2,12 +2,12 @@ import { roundReceiptAmount, type PurchaseReceipt } from "./domain";
 
 export type CombinedItem = { key: string; description: string; quantity: number | null; unitPrice: number | null; amount: number | null };
 type Totals = { subtotal: number | null; tax: number | null; total: number | null };
-export type VendorGroup = Totals & {
-  key: string; vendor: string; otherNames: string[]; currency: string;
-  receipts: PurchaseReceipt[]; items: CombinedItem[]; withoutItems: number; repeatedNumbers: string[];
+export type CombinedReceipts = Totals & {
+  /** Every vendor spelling, the most used first. */
+  names: string[]; currency: string; items: CombinedItem[]; withoutItems: number; repeatedNumbers: string[];
 };
 
-// Not "co" or "company": "Pita Co" may not be "Pita", and the user can join names but not split them.
+// Not "co" or "company": "Pita Co" may not be "Pita".
 const companyEndings = new Set(["inc", "incorporated", "ltd", "limited", "corp", "corporation", "llc"]);
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -48,29 +48,16 @@ function repeatedNumbers(receipts: PurchaseReceipt[]): string[] {
     .map(same => tidy(same[0].details.invoiceNumber));
 }
 
-/** These invoices as one, shown under the vendor spelling used most often. They must share a currency. */
-export function combineReceipts(key: string, receipts: PurchaseReceipt[]): VendorGroup {
-  const names = [...groupBy(receipts, row => tidy(row.details.vendor))].sort((a, b) => b[1].length - a[1].length).map(([name]) => name);
+/** These invoices as one. They must share a currency. */
+export function combineReceipts(receipts: PurchaseReceipt[]): CombinedReceipts {
+  const names = [...groupBy(receipts, row => tidy(row.details.vendor))].sort((a, b) => b[1].length - a[1].length).map(([name]) => name || "Not entered");
   return {
-    key, vendor: names[0] || "Not entered", otherNames: names.slice(1), currency: receipts[0]?.details.currency ?? "CAD", receipts, items: combineItems(receipts),
+    names, currency: receipts[0]?.details.currency ?? "CAD", items: combineItems(receipts),
     withoutItems: receipts.filter(row => !row.details.items.length).length,
     repeatedNumbers: repeatedNumbers(receipts),
     ...totals(receipts.map(row => row.details)),
   };
 }
 
-/** The invoices of several vendors the user chose to treat as one, oldest first. */
-export function receiptsOf(groups: VendorGroup[]): PurchaseReceipt[] {
-  return groups.flatMap(group => group.receipts).sort((a, b) => a.details.date.localeCompare(b.details.date) || a.created_at.localeCompare(b.created_at));
-}
-
-/** One group per vendor and currency. Only completed invoices count: a draft's amounts have not been checked yet. */
-export function combineByVendor(rows: PurchaseReceipt[]): { groups: VendorGroup[]; drafts: number; totals: (Totals & { currency: string })[] } {
-  const completed = rows.filter(row => row.status === "SAVED");
-  const groups = [...groupBy(completed, row => `${vendorKey(row.details.vendor)}|${row.details.currency}`)].map(([key, receipts]) => combineReceipts(key, receipts))
-    .sort((a, b) => a.vendor.localeCompare(b.vendor, undefined, { sensitivity: "base" }) || a.currency.localeCompare(b.currency));
-  return {
-    groups, drafts: rows.length - completed.length,
-    totals: [...groupBy(groups, group => group.currency)].map(([currency, same]) => ({ currency, ...totals(same) })),
-  };
-}
+/** Oldest invoice first. */
+export const byInvoiceDate = (a: PurchaseReceipt, b: PurchaseReceipt) => a.details.date.localeCompare(b.details.date) || a.created_at.localeCompare(b.created_at);

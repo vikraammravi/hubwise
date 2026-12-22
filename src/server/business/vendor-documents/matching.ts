@@ -1,24 +1,25 @@
 import "server-only";
 import { receiptAccess, receiptError, receiptScope, receiptSelection } from "@/server/business/vendor-documents/access";
-import { receiptPeriod, type PurchaseReceipt } from "@/features/vendor-documents/domain";
+import { filterReceipts } from "@/server/business/vendor-documents/filters";
+import { receiptFilters, type PurchaseReceipt } from "@/features/vendor-documents/domain";
 
 const BATCH = 500;
 const MOST = 2000;
 
-/** Every invoice, draft or completed, whose invoice date is within ?from=…&to=… (both days included), oldest first. */
+/** Every completed invoice matching the list's search and filters, on all its pages, for selecting them together. */
 export async function GET(request: Request) {
   try {
     const { db, businessId, locationId } = await receiptAccess(request);
-    const { from, to } = receiptPeriod(new URL(request.url).searchParams);
+    const filters = receiptFilters(new URL(request.url).searchParams);
+    if (!filters.search) throw new Error("Search for a vendor or invoice number first.");
     const rows: PurchaseReceipt[] = [];
     for (;;) {
-      // Dates are stored as YYYY-MM-DD, which compares correctly as text.
-      const { data, count, error } = await receiptScope(db.from("purchase_receipts").select(receiptSelection, { count: "exact" }), locationId, businessId)
-        .is("deleted_at", null).gte("details->>date", from).lte("details->>date", to)
+      const scoped = receiptScope(db.from("purchase_receipts").select(receiptSelection, { count: "exact" }), locationId, businessId).is("deleted_at", null).eq("status", "SAVED");
+      const { data, count, error } = await filterReceipts(scoped, filters)
         .order("details->>date").order("created_at").order("id").range(rows.length, rows.length + BATCH - 1);
-      if (error || !data) throw new Error("Unable to load the invoices for these dates. Try again.");
-      // A partial list would give wrong totals, so refuse rather than cut it short.
-      if ((count ?? 0) > MOST) throw new Error("There are too many invoices in these dates. Choose a shorter period.");
+      if (error || !data) throw new Error("Unable to select the invoices. Try again.");
+      // A partial selection would give a wrong total, so refuse rather than cut it short.
+      if ((count ?? 0) > MOST) throw new Error("Too many invoices match. Choose dates to narrow them down.");
       rows.push(...data as unknown as PurchaseReceipt[]);
       if (rows.length >= (count ?? 0)) break;
       if (!data.length) throw new Error("The invoices changed while loading. Try again.");

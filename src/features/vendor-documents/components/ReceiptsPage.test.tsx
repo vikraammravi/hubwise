@@ -33,7 +33,7 @@ it("filters the full list and resets pagination when filters change", async () =
  await userEvent.type(screen.getByLabelText("Search invoices"), "Costco");
  await waitFor(() => {
   const params = new URL(String(vi.mocked(fetch).mock.lastCall?.[0]), "https://test.invalid").searchParams;
-  expect(Object.fromEntries(params)).toEqual({ page: "0", category: "Miscellaneous", status: "SAVED", search: "Costco" });
+  expect(Object.fromEntries(params)).toEqual({ page: "0", category: "Miscellaneous", status: "SAVED", search: "Costco", from: "", to: "" });
  });
 });
 

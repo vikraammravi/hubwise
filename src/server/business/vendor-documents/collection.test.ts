@@ -82,3 +82,12 @@ it("lists drafts first, then the newest invoice date, then the newest upload", a
   expect(query.order.mock.invocationCallOrder.at(-1)).toBeLessThan(query.range.mock.invocationCallOrder[0]);
   expect(query.range).toHaveBeenCalledWith(25, 49);
 });
+
+it("filters the list by invoice date, and searches whatever the spacing", async () => {
+  const query = queryResult([purchaseReceipt], null, 1);
+  database.from.mockReturnValue(query);
+  await GET(new Request("https://app.test/api/receipts?search=cad+four&from=2026-11-01&to=2026-11-30"));
+  expect(query.gte).toHaveBeenCalledWith("details->>date", "2026-11-01");
+  expect(query.lte).toHaveBeenCalledWith("details->>date", "2026-11-30");
+  expect(query.or).toHaveBeenCalledWith("details->>vendor.ilike.*cad*four*,details->>invoiceNumber.ilike.*cad*four*");
+});

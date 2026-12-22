@@ -73,10 +73,11 @@ The superadmin/operations console deploys only from the `platform` branch (Verce
 
 The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-only). Aaha (Aaha Truly South) is its first client, not the product. Platform identity lives in `src/features/platform/brand.ts` (`PLATFORM_NAME`); the package is `hubwise`; the business app's default page title is Hubwise. Aaha keeps its own logo and warm palette through its branding settings, and `src/components/shared/Logo.tsx` remains Aaha's logo. The GitHub repository is being renamed from `ahaa-central` to `hubwise` (GitHub redirects the old URL; Vercel projects follow the rename). The planned business-app Vercel project for all clients is `hubwise`, alongside `operations-platform-admin`; the existing `ahaa-central` Vercel project keeps serving www.aahastore.com until Aaha moves to the shared deployment.
 
-## Vendor invoices combined by vendor — December 21, 2026
+## Combining vendor invoices — December 21, 2026
 
-- Vendor Invoices has a Combined by Vendor tab for admins and branch managers. It only reads: nothing is saved, and the choice of similar vendors is made again each time. No migration.
-- `GET /api/receipts/period?from&to` returns every invoice in the period by invoice date, or an error; never a partial list. `by-vendor.ts` groups completed invoices by `vendorKey` and currency. Amounts in different currencies are never added, and a missing amount makes that sum N/A.
+- Vendor Invoices has From and To invoice dates beside its other filters. While the list is searched, completed invoices can be ticked (across pages) and previewed as one: items added together, one total. It only reads; nothing is saved. No migration.
+- `useReceiptSelection` ties a selection to its filters, so invoices out of sight are never counted. Select All uses `GET /api/receipts/matching`, which needs a search and returns every match or an error, never a partial list.
+- `combine.ts`: amounts in different currencies are never added, and a missing amount makes that sum N/A. Search matches any spacing, because stored names may hold a line break.
 
 ## Aaha's name and id — December 20, 2026
 
