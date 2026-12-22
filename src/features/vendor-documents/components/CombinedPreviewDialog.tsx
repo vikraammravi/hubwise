@@ -35,7 +35,7 @@ export function CombinedPreviewDialog({ receipts, onClose }: { receipts: Purchas
   const items: Column<CombinedItem>[] = [
     { key: "item", header: "Item", cardSpan: 2, className: "whitespace-normal break-words", render: item => item.description },
     { key: "quantity", header: "Quantity", align: "right", render: item => item.quantity ?? "N/A" },
-    { key: "price", header: "Unit Price", align: "right", render: item => money(item.unitPrice) },
+    { key: "price", header: "Unit Price", align: "right", render: item => item.prices.length > 1 ? `${money(item.prices[0])} – ${money(item.prices[item.prices.length - 1])}` : money(item.prices[0] ?? null) },
     { key: "amount", header: "Amount", align: "right", render: item => money(item.amount) },
   ];
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>

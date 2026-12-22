@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { purchaseReceipt } from "@tests/mocks/receipts";
-import { byInvoiceDate, combineReceipts, vendorKey } from "./combine";
+import { byInvoiceDate, combineReceipts, itemKey, itemName, vendorKey } from "./combine";
 import type { PurchaseReceipt, ReceiptDetails } from "./domain";
 
 const invoice = (id: string, details: Partial<ReceiptDetails>): PurchaseReceipt => ({ ...purchaseReceipt, id, status: "SAVED", details: { ...purchaseReceipt.details, invoiceNumber: id, ...details } });
@@ -23,7 +23,33 @@ it("adds up invoices and items without rounding drift, naming every vendor spell
     invoice("3", { vendor: "Pitama Foods Inc", subtotal: 0, tax: 0, total: 0, items: [] }),
   ]);
   expect(combined).toMatchObject({ names: ["Pitama Foods Inc", "PITAMA FOODS"], subtotal: 0.3, total: 0.3, withoutItems: 1, repeatedNumbers: [] });
-  expect(combined.items.map(({ description, quantity, unitPrice, amount }) => [description, quantity, unitPrice, amount])).toEqual([["Naan", 5, 5, 25], ["Naan", 1, 6, 6]]);
+  expect(combined.items.map(({ description, quantity, prices, amount }) => [description, quantity, prices, amount])).toEqual([["Naan", 6, [5, 6], 31]]);
+});
+
+it("treats the same item as one however the invoice worded it", () => {
+  const same = (...names: string[]) => expect(new Set(names.map(name => itemKey(itemName(name)))).size, names.join(" / ")).toBe(1);
+  same("17AM: Sona Masoori Rice 20lb", "17AM:Sona Masoori Rice 20lb Sold as: EACH (20lb)", "17AM:Sona Masoori Rice 20 LBS\nSold as: EACH (20lb)");
+  same("9x6 Plastic Hinged Connected Lid Containers-LR EP28", "9×6 Plastic hinged connected Lid containers LR EP28");
+  same("6 Piece Cutlery Kit Medium Weight 500ct-Value +", "6 Piece Cutlery Kit Medium Weight 500ct value");
+  expect(itemName("6RS:Ajwain 5lb Sold as: EACH (5lb) | Case: 8 pcs/case")).toBe("6RS:Ajwain 5lb");
+});
+
+it("keeps items apart when adding them up would be wrong", () => {
+  const differ = (...names: string[]) => expect(new Set(names.map(name => itemKey(itemName(name)))).size, names.join(" / ")).toBe(names.length);
+  differ("1SS:Blanched Peanut 50 LB Sold as: EACH (50lb)", "1SS:Blanched Peanut 55 LB Sold as: EACH (55lb)");
+  differ("Goli Soda Sold as: CASE (24pcs)", "Goli Soda Sold as: CASE (12pcs)", "Goli Soda Sold as: EACH", "Goli Soda Sold as: EACH (300ml)");
+  differ("4oz Soup Paper Cups", "8oz Soup Paper Cups", "4oz Lids For Soup Paper Cups");
+  differ("1.5oz Lid", "15oz Lid", "1 5oz Lid");
+  differ("Ajwain 15lb Sold as: EACH (5lb)", "Ajwain 15lb");
+  // Two items scanned into one description: the second stays visible.
+  expect(itemName("Peanut 55 LB\nSold as: EACH (55lb)\nRice 20lb\nSold as: EACH (20lb)")).toBe("Peanut 55 LB Rice 20lb");
+});
+
+it("joins a misread name only at the same price, and unnamed lines only at one price", () => {
+  const lines = (...items: [string, number][]) => combineReceipts([invoice("1", { items: items.map(([description, unitPrice]) => ({ description, quantity: 1, unitPrice, amount: unitPrice })) })]).items.map(item => [item.description, item.quantity]);
+  expect(lines(["Ajwain 5lb", 15], ["Ajwaln 5lb", 15], ["Milk 41 (Bag)", 9.25], ["Milk 4l (Bag)", 9.25])).toEqual([["Ajwain 5lb", 2], ["Milk 41 (Bag)", 2]]);
+  expect(lines(["Coke 2L", 3], ["Coke 21", 40])).toHaveLength(2);
+  expect(lines(["", 3], ["---", 3], ["", 8])).toEqual([["Item", 2], ["Item", 1]]);
 });
 
 it("never shows a partial sum", () => {

@@ -1,6 +1,8 @@
 import { roundReceiptAmount, type PurchaseReceipt } from "./domain";
 
-export type CombinedItem = { key: string; description: string; quantity: number | null; unitPrice: number | null; amount: number | null };
+export type CombinedItem = { key: string; description: string; quantity: number | null; amount: number | null;
+  /** Each different unit price paid, lowest first. */
+  prices: number[] };
 type Totals = { subtotal: number | null; tax: number | null; total: number | null };
 export type CombinedReceipts = Totals & {
   /** Every vendor spelling, the most used first. */
@@ -31,13 +33,41 @@ function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
   return groups;
 }
 
-/** The same item at the same unit price becomes one line, as in the kitchen's combined invoices. */
+/**
+ * The item without its packing note: "Ajwain 5lb Sold as: EACH (5lb) | Case: 8 pcs/case" is "Ajwain 5lb".
+ * A case stays marked, and so does a size the name leaves out, because those are not the same thing to add up.
+ */
+export function itemName(description: string): string {
+  return tidy(description.replace(/\|?\s*\bcase:\s*\d+\s*\p{L}*\s*\/\s*case\b/giu, " ")
+    .replace(/\|?\s*\bsold as:\s*(\p{L}+)\s*(?:\(([^)]*)\))?/giu, (_, unit: string, size: string | undefined, at: number, text: string) => {
+      const each = unit.toLowerCase() === "each";
+      if (each && (!size || ` ${itemKey(text.slice(0, at))} `.includes(` ${itemKey(size)} `))) return " ";
+      return ` (${[each ? "" : unit.toLowerCase(), size].filter(Boolean).join(" of ")})`;
+    }));
+}
+
+/** The same item however it was typed: capitals, punctuation, and "10 LB" for "10lb". */
+export function itemKey(name: string): string {
+  return name.normalize("NFKC").toLowerCase().replace(/×/g, "x").split(/[^\p{L}\p{M}\p{N}.]+|\.(?!\d)|(?<!\d)\./u).filter(Boolean).join(" ")
+    .replace(/(\d) ?x ?(?=\d)/g, "$1x").replace(/(\d) (?=(?:lbs?|kg|g|oz|ml|l|ct|pcs?)\b)/g, "$1").replace(/(\d(?:lb|pc))s\b/g, "$1");
+}
+/** Letters and digits a scan mistakes for each other: "Ajwaln" for "Ajwain", "41" for "4l". */
+const scanKey = (key: string) => key.replace(/[il]/g, "1").replace(/o/g, "0");
+
+/** The same item becomes one line, whatever each invoice charged for it. A name that only looks like a scan mistake must also match in price. */
 function combineItems(receipts: PurchaseReceipt[]): CombinedItem[] {
   const items = receipts.flatMap(receipt => receipt.details.items);
-  return [...groupBy(items, item => `${tidy(item.description).toLowerCase()}|${item.unitPrice ?? ""}`)].map(([key, same]) => ({
-    key, description: tidy(same[0].description) || "Item", unitPrice: same[0].unitPrice,
+  const lines: [string, typeof items][] = [];
+  // Lines with no name may be anything, so only those at one price are joined.
+  for (const [key, same] of groupBy(items, item => itemKey(itemName(item.description)) || `|${item.unitPrice ?? ""}`)) {
+    const misread = lines.find(([other, rows]) => scanKey(other) === scanKey(key) && rows.some(row => row.unitPrice !== null && same.some(item => item.unitPrice === row.unitPrice)));
+    if (misread) misread[1].push(...same); else lines.push([key, [...same]]);
+  }
+  return lines.map(([key, same]) => ({
+    key, description: itemName(same[0].description) || "Item",
+    prices: [...new Set(same.flatMap(item => item.unitPrice ?? []))].sort((a, b) => a - b),
     quantity: sum(same.map(item => item.quantity)), amount: sum(same.map(item => item.amount)),
-  })).sort((a, b) => a.description.localeCompare(b.description) || (a.unitPrice ?? 0) - (b.unitPrice ?? 0));
+  })).sort((a, b) => a.description.localeCompare(b.description));
 }
 
 /** Invoice numbers that look uploaded twice: used again by the same vendor, or by a joined vendor on the same date. */

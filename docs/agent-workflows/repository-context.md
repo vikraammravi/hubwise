@@ -77,6 +77,7 @@ The product is **Hubwise**, a hub-and-branch operations SaaS (not restaurant-onl
 
 - Vendor Invoices has From and To invoice dates beside its other filters. While the list is searched, completed invoices can be ticked (across pages) and previewed as one: items added together, one total. It only reads; nothing is saved. No migration.
 - `useReceiptSelection` ties a selection to its filters, so invoices out of sight are never counted. Select All uses `GET /api/receipts/matching`, which needs a search and returns every match or an error, never a partial list.
+- One line per item, even when its price changed (a price range is shown). `itemName` drops packing notes ("Sold as: EACH (5lb)") and `itemKey` forgives typing and scan differences; other sizes, and a case versus a single, stay apart.
 - `combine.ts`: amounts in different currencies are never added, and a missing amount makes that sum N/A. Search matches any spacing, because stored names may hold a line break.
 
 ## Date boxes — December 21, 2026
