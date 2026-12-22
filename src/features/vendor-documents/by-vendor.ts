@@ -7,12 +7,13 @@ export type VendorGroup = Totals & {
   receipts: PurchaseReceipt[]; items: CombinedItem[]; withoutItems: number; repeatedNumbers: string[];
 };
 
-const companyEndings = new Set(["inc", "incorporated", "ltd", "limited", "corp", "corporation", "co", "company", "llc"]);
+// Not "co" or "company": "Pita Co" may not be "Pita", and the user can join names but not split them.
+const companyEndings = new Set(["inc", "incorporated", "ltd", "limited", "corp", "corporation", "llc"]);
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The same vendor however it was typed: "PITAMA FOODS", "Pitama Foods Inc." and "PitamaFoods" all match. */
 export function vendorKey(name: string): string {
-  const words = name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[.'’]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’]/g, "").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
   while (words.length > 1 && companyEndings.has(words[words.length - 1])) words.pop();
   return words.join("");
 }
@@ -39,14 +40,21 @@ function combineItems(receipts: PurchaseReceipt[]): CombinedItem[] {
   })).sort((a, b) => a.description.localeCompare(b.description) || (a.unitPrice ?? 0) - (b.unitPrice ?? 0));
 }
 
+/** Invoice numbers that look uploaded twice: used again by the same vendor, or by a joined vendor on the same date. */
+function repeatedNumbers(receipts: PurchaseReceipt[]): string[] {
+  const numbered = receipts.filter(row => tidy(row.details.invoiceNumber));
+  return [...groupBy(numbered, row => tidy(row.details.invoiceNumber).toLowerCase()).values()]
+    .filter(same => [(row: PurchaseReceipt) => vendorKey(row.details.vendor), (row: PurchaseReceipt) => row.details.date].some(of => groupBy(same, of).size < same.length))
+    .map(same => tidy(same[0].details.invoiceNumber));
+}
+
 /** These invoices as one, shown under the vendor spelling used most often. They must share a currency. */
 export function combineReceipts(key: string, receipts: PurchaseReceipt[]): VendorGroup {
   const names = [...groupBy(receipts, row => tidy(row.details.vendor))].sort((a, b) => b[1].length - a[1].length).map(([name]) => name);
-  const numbers = groupBy(receipts.map(row => tidy(row.details.invoiceNumber)).filter(Boolean), number => number.toLowerCase());
   return {
     key, vendor: names[0] || "Not entered", otherNames: names.slice(1), currency: receipts[0]?.details.currency ?? "CAD", receipts, items: combineItems(receipts),
     withoutItems: receipts.filter(row => !row.details.items.length).length,
-    repeatedNumbers: [...numbers.values()].filter(same => same.length > 1).map(same => same[0]),
+    repeatedNumbers: repeatedNumbers(receipts),
     ...totals(receipts.map(row => row.details)),
   };
 }

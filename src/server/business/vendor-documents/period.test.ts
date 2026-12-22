@@ -39,6 +39,8 @@ it("refuses rather than return a partial list or accept wrong dates", async () =
   expect((await (await get()).json()).error).toContain("shorter period");
   database.from.mockReturnValue(queryResult([], null, 3));
   expect((await get()).status).toBe(400);
+  database.from.mockReturnValueOnce(queryResult([{ id: "1" }], null, 2)).mockReturnValueOnce(queryResult([{ id: "1" }], null, 2));
+  expect((await (await get()).json()).error).toContain("changed while loading");
   database.from.mockReset();
   expect((await get("from=2026-11-30&to=2026-11-01")).status).toBe(400);
   expect(database.from).not.toHaveBeenCalled();

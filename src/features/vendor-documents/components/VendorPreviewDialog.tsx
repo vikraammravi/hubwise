@@ -39,6 +39,7 @@ export function VendorPreviewDialog({ receipts, period, onClose }: { receipts: P
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-3xl">
       <DialogHeader><DialogTitle className="break-words pr-6">{all.vendor}</DialogTitle><DialogDescription>{group.receipts.length} {group.receipts.length === 1 ? "invoice" : "invoices"} combined · {period}</DialogDescription></DialogHeader>
+      <p className="text-lg font-semibold tabular-nums" aria-live="polite">Combined total {money(group.total)}</p>
       <div className="min-w-0 space-y-5">
         {all.otherNames.length > 0 && <p className="break-words text-sm text-muted-foreground">Also entered as: {all.otherNames.join(", ")}</p>}
         {group.repeatedNumbers.length > 0 && <Banner tone="warn">Invoice # {group.repeatedNumbers.join(", ")} appears more than once. Check that it was not uploaded twice.</Banner>}

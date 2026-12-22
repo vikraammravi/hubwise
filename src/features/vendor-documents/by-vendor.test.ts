@@ -6,10 +6,14 @@ import { receiptPeriod, type PurchaseReceipt, type ReceiptDetails } from "./doma
 const invoice = (id: string, details: Partial<ReceiptDetails>, status: PurchaseReceipt["status"] = "SAVED"): PurchaseReceipt => ({ ...purchaseReceipt, id, status, details: { ...purchaseReceipt.details, invoiceNumber: id, ...details } });
 
 it("recognises the same vendor however it was typed", () => {
-  for (const name of ["PITAMA\nFOODS", "Pitama Foods", "Pitama Foods Inc", "Pitama  Foods, Inc.", "Pitama Foods Co. Ltd"]) expect(vendorKey(name)).toBe("pitamafoods");
+  for (const name of ["PITAMA\nFOODS", "Pitama Foods", "Pitama Foods Inc", "Pitama  Foods, Inc.", "Pitama Foods Ltd"]) expect(vendorKey(name)).toBe("pitamafoods");
   expect(vendorKey("Foods UP")).toBe(vendorKey("FOODSUP INC."));
   expect(vendorKey("Pitama")).not.toBe(vendorKey("Pitama Foods"));
-  expect(vendorKey("Co")).toBe("co");
+  expect(vendorKey("Pita Co")).not.toBe(vendorKey("Pita"));
+  expect(vendorKey("Inc")).toBe("inc");
+  expect(vendorKey("Café Olé")).toBe("cafeole");
+  // Vowel signs are part of the name in other scripts.
+  expect(vendorKey("काला")).not.toBe(vendorKey("कीली"));
 });
 
 it("adds up one vendor's invoices and items, without rounding drift", () => {
@@ -33,13 +37,18 @@ it("keeps drafts out and currencies apart, and never shows a partial sum", () =>
   expect(result.totals.map(row => [row.currency, row.total])).toEqual([["CAD", 15], ["USD", 7]]);
 });
 
-it("joins chosen vendors oldest first and points out a repeated invoice number", () => {
+it("joins chosen vendors oldest first and points out an invoice that looks uploaded twice", () => {
   const { groups } = combineByVendor([invoice("A-1", { vendor: "Pitama Foods", date: "2026-11-20" }), invoice("a-1", { vendor: "Pitama", date: "2026-11-05" })]);
   expect(groups).toHaveLength(2);
   const joined = combineReceipts("joined", receiptsOf(groups));
   expect(joined.receipts.map(row => row.id)).toEqual(["a-1", "A-1"]);
   expect(joined.total).toBe(45.2);
-  expect(joined.repeatedNumbers).toEqual(["a-1"]);
+  // Two suppliers may well both have an invoice A-1; on the same day it is probably one invoice uploaded twice.
+  expect(joined.repeatedNumbers).toEqual([]);
+  const sameDay = [invoice("A-1", { vendor: "Pitama Foods" }), invoice("a-1", { vendor: "Pitama" })];
+  expect(combineReceipts("joined", sameDay).repeatedNumbers).toEqual(["A-1"]);
+  const sameVendor = [invoice("A-1", { date: "2026-11-05" }), invoice("a-1", { date: "2026-11-20" })];
+  expect(combineReceipts("joined", sameVendor).repeatedNumbers).toEqual(["A-1"]);
 });
 
 it("needs two real dates in order", () => {
